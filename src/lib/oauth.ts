@@ -104,10 +104,18 @@ export async function fetchProfile(p: Provider, code: string, codeVerifier?: str
     const { payload: u } = await jwtVerify(token.id_token, googleKeys, { algorithms: ["RS256"], issuer: ["https://accounts.google.com", "accounts.google.com"], audience: c.id, requiredClaims: ["sub", "exp", "iat"] });
     if (u.nonce !== nonce || (u.azp !== undefined && u.azp !== c.id) || (Array.isArray(u.aud) && u.aud.length > 1 && u.azp !== c.id) || typeof u.sub !== "string" || !u.sub) throw new Error("OAuth profile không hợp lệ.");
     const names = splitName(u.name, u.given_name, u.family_name);
+    const email = typeof u.email === "string" ? u.email : null;
+    const emailDomain = email?.split("@").pop()?.toLowerCase() ?? "";
+    const hostedDomain = typeof u.hd === "string" && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hd) ? u.hd.toLowerCase() : "";
+    // Only treat Google's consumer Gmail or a matching Workspace `hd` claim
+    // as verified. A signed `email_verified` claim alone is not enough for a
+    // third-party address without a hosted-domain signal.
+    const verifiedGoogleEmail = u.email_verified === true
+      && (emailDomain === "gmail.com" || (Boolean(hostedDomain) && hostedDomain === emailDomain));
     return {
       id: String(u.sub),
-      email: typeof u.email === "string" ? u.email : null,
-      emailVerified: u.email_verified === true,
+      email,
+      emailVerified: verifiedGoogleEmail,
       firstName: names.firstName,
       lastName: names.lastName,
       avatarUrl: typeof u.picture === "string" && /^https:\/\//.test(u.picture) && u.picture.length <= 500 ? u.picture : null,

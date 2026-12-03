@@ -1,4 +1,20 @@
 import mysql from "mysql2/promise";
+import type { RowDataPacket } from "mysql2";
+
+function assertQaDatabaseTarget(): void {
+  if (process.env.APP_ENV !== "qa" && process.env.APP_ENV !== "full-qa") return;
+  const host = process.env.DB_HOST ?? "127.0.0.1";
+  const port = Number(process.env.DB_PORT ?? 3306);
+  const database = process.env.DB_NAME ?? "";
+  const isFullQa = process.env.APP_ENV === "full-qa";
+  const expectedPort = isFullQa ? 3338 : 3328;
+  const databasePattern = isFullQa ? /^full_qa_theliems_[a-z0-9_-]+$/i : /^auth_qa_[a-z0-9_-]+$/i;
+  if (!["127.0.0.1", "localhost", "::1"].includes(host) || port !== expectedPort || !databasePattern.test(database)) {
+    throw new Error("QA_DATABASE_TARGET_REJECTED");
+  }
+}
+
+assertQaDatabaseTarget();
 
 // Giữ một pool duy nhất, kể cả khi Next.js tải lại module ở chế độ dev.
 const globalForDb = globalThis as unknown as { pool?: mysql.Pool };
@@ -17,3 +33,16 @@ export const pool =
   });
 
 if (process.env.NODE_ENV !== "production") globalForDb.pool = pool;
+
+/** Internal QA-only identity check; never exposed through an HTTP route. */
+export async function verifyQaDatabaseIdentity(): Promise<void> {
+  if (process.env.APP_ENV !== "qa" && process.env.APP_ENV !== "full-qa") return;
+  const [rows] = await pool.query<(RowDataPacket & { port: number; database: string })[]>(
+    "SELECT @@port AS port, DATABASE() AS database",
+  );
+  const row = rows[0];
+  const expectedPort = process.env.APP_ENV === "full-qa" ? 3338 : 3328;
+  if (!row || Number(row.port) !== expectedPort || row.database !== (process.env.DB_NAME ?? "")) {
+    throw new Error("QA_DATABASE_IDENTITY_REJECTED");
+  }
+}

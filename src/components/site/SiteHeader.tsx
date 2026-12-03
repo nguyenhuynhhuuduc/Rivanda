@@ -11,6 +11,7 @@ import { SiteLogo } from "@/components/SiteLogo";
 import { NavbarSearch } from "@/components/site/NavbarSearch";
 import { PresenceHeartbeat } from "@/components/site/PresenceHeartbeat";
 import { MessageNavIcon } from "@/components/messages/MessageNavIcon";
+import { SiteNavLink } from "@/components/site/SiteNavLink";
 
 export const NAV = [
   { href: "/journeystory", label: "JourneyStory" },
@@ -19,6 +20,7 @@ export const NAV = [
   { href: "/documents/blog", label: "Blog" },
   { href: "/shop", label: "Shop" },
   { href: "/about", label: "Giới thiệu" },
+  { href: "/FounderTheLiems", label: "Founder" },
 ];
 
 const link = "whitespace-nowrap text-sm text-muted transition hover:text-fg";
@@ -36,7 +38,7 @@ export async function SiteHeader() {
         <Link href="/" aria-label={`${s.siteName} — Trang chủ`} className="shrink-0"><SiteLogo name={s.siteName} /></Link>
 
         <nav aria-label="Chính" className="hidden items-center gap-5 xl:flex">
-          {NAV.map((n) => <Link key={n.href} href={n.href} className={link}>{n.label}</Link>)}
+          {NAV.map((n) => <SiteNavLink key={n.href} href={n.href} label={n.label} />)}
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-3 xl:ml-0">
@@ -68,7 +70,7 @@ export async function SiteHeader() {
           </summary>
           <div className="absolute right-0 top-12 w-56 rounded-lg border border-line bg-bg p-2 shadow-xl">
             {[...NAV, { href: "/search", label: "Tìm kiếm" }].map((n) => (
-              <Link key={n.href} href={n.href} className="block rounded-md px-3 py-2.5 text-sm hover:bg-card">{n.label}</Link>
+              <SiteNavLink key={n.href} href={n.href} label={n.label} mobile />
             ))}
             <div className="my-1 h-px bg-line" />
             {user ? (

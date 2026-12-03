@@ -4,6 +4,8 @@ import type { PoolConnection } from "mysql2/promise";
 import { pool } from "./db";
 import { allocateVirtualIp } from "./cyber-ip";
 import type { OAuthProfile, Provider } from "./oauth";
+import { authPersistenceEnabled } from "./auth-persistence";
+import { revokeAllSessionsOnConnection, sessionRegistryEnabled } from "./session-registry";
 
 import type { Role } from "./permissions";
 export type { Role };
@@ -17,6 +19,7 @@ export type DbUser = {
   avatarUrl: string | null;
   role: Role;
   isActive: boolean;
+  emailVerifiedAt: Date | null;
 };
 
 type UserRow = RowDataPacket & {
@@ -28,6 +31,7 @@ type UserRow = RowDataPacket & {
   avatar_url: string | null;
   role: Role;
   is_active: number;
+  email_verified_at?: Date | null;
 };
 
 const map = (r: UserRow): DbUser => ({
@@ -39,6 +43,7 @@ const map = (r: UserRow): DbUser => ({
   avatarUrl: r.avatar_url,
   role: r.role,
   isActive: r.is_active === 1,
+  emailVerifiedAt: r.email_verified_at ?? null,
 });
 
 // Tên Việt: Họ đứng trước, Tên đứng sau.
@@ -133,10 +138,17 @@ export async function loginWithOAuth(
   try {
     await connection.beginTransaction();
     const id = randomUUID();
-    await connection.execute(
-      "INSERT INTO users (id, email, password_hash, first_name, last_name, avatar_url, role) VALUES (?, ?, NULL, ?, ?, ?, 'member')",
-      [id, email, (profile.firstName || "Thành viên").slice(0, 60), profile.lastName.slice(0, 60), profile.avatarUrl]
-    );
+    if (authPersistenceEnabled()) {
+      await connection.execute(
+        "INSERT INTO users (id, email, password_hash, first_name, last_name, avatar_url, role, email_verified_at) VALUES (?, ?, NULL, ?, ?, ?, 'member', ?)",
+        [id, email, (profile.firstName || "Thành viên").slice(0, 60), profile.lastName.slice(0, 60), profile.avatarUrl, provider === "google" && profile.emailVerified ? new Date() : null]
+      );
+    } else {
+      await connection.execute(
+        "INSERT INTO users (id, email, password_hash, first_name, last_name, avatar_url, role) VALUES (?, ?, NULL, ?, ?, ?, 'member')",
+        [id, email, (profile.firstName || "Thành viên").slice(0, 60), profile.lastName.slice(0, 60), profile.avatarUrl]
+      );
+    }
     await connection.execute("INSERT INTO user_identities (provider, provider_user_id, user_id) VALUES (?, ?, ?)", [provider, profile.id, id]);
     await allocateVirtualIp(connection, id);
     const [created] = await connection.execute<UserRow[]>("SELECT * FROM users WHERE id = ? LIMIT 1", [id]);
@@ -188,6 +200,27 @@ export async function linkedOAuthProviders(userId: string): Promise<Provider[]> 
   return rows.map(r => r.provider).filter((p): p is Provider => p === "google" || p === "facebook");
 }
 
+export async function oauthIdentityBelongsTo(userId: string, provider: Provider, providerUserId: string): Promise<boolean> {
+  const [rows] = await pool.execute<RowDataPacket[]>("SELECT 1 FROM user_identities WHERE user_id=? AND provider=? AND provider_user_id=? LIMIT 1", [userId, provider, providerUserId]);
+  return rows.length === 1;
+}
+
+export async function unlinkOAuthIdentity(userId: string, provider: Provider): Promise<{ ok: true } | { ok: false; reason: "disabled" | "last_method" | "not_linked" }> {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [users] = await connection.execute<RowDataPacket[]>("SELECT id,password_hash,is_active FROM users WHERE id=? FOR UPDATE", [userId]);
+    if (!users[0]?.is_active) { await connection.rollback(); return { ok: false, reason: "disabled" }; }
+    const [identity] = await connection.execute<RowDataPacket[]>("SELECT provider FROM user_identities WHERE user_id=? AND provider=? FOR UPDATE", [userId, provider]);
+    if (!identity.length) { await connection.rollback(); return { ok: false, reason: "not_linked" }; }
+    const [methods] = await connection.execute<RowDataPacket[]>("SELECT COUNT(*) AS n FROM user_identities WHERE user_id=?", [userId]);
+    if (!users[0].password_hash && Number(methods[0]?.n ?? 0) <= 1) { await connection.rollback(); return { ok: false, reason: "last_method" }; }
+    await connection.execute("DELETE FROM user_identities WHERE user_id=? AND provider=?", [userId, provider]);
+    await connection.commit();
+    return { ok: true };
+  } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
+}
+
 // ===== Hồ sơ và tài khoản =====
 export type PublicProfile = {
   id: string; firstName: string; lastName: string; displayName: string;
@@ -223,13 +256,26 @@ export async function getAvatarAndBio(id: string): Promise<{ avatarUrl: string |
   return { avatarUrl: (rows[0]?.avatar_url as string | null) ?? null, bio: (rows[0]?.bio as string | null) ?? null };
 }
 
-export async function setPasswordHash(id: string, hash: string): Promise<void> {
+/**
+ * Update a password only if the caller still observed the expected credential.
+ * The compare-and-swap condition is required for multi-process deployments;
+ * the optional value preserves the legacy unconditional helper contract.
+ */
+export async function setPasswordHash(id: string, hash: string, expectedHash?: string | null): Promise<boolean> {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    await connection.execute("UPDATE users SET password_hash = ? WHERE id = ?", [hash, id]);
+    const [updated] = expectedHash === undefined
+      ? await connection.execute<any>("UPDATE users SET password_hash = ? WHERE id = ?", [hash, id])
+      : await connection.execute<any>("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash <=> ?", [hash, id, expectedHash]);
+    if (Number(updated.affectedRows) !== 1) {
+      await connection.rollback();
+      return false;
+    }
     await connection.execute("UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL", [id]);
+    if (sessionRegistryEnabled()) await revokeAllSessionsOnConnection(connection, id, "password_changed");
     await connection.commit();
+    return true;
   } catch (error) { await connection.rollback(); throw error; }
   finally { connection.release(); }
 }

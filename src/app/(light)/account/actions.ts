@@ -2,20 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { cookies, headers } from "next/headers";
+import { createSession, destroySession, getCurrentSessionId, requireUser } from "@/lib/auth";
+import { withAuthLock } from "@/lib/auth-lock";
 import { logActivity } from "@/lib/activity";
 import { createCollection, deleteCollection, removeFromCollection, updateCollection } from "@/lib/community";
 import { createPhoto, deletePhoto, getPhoto } from "@/lib/discovery";
 import { can } from "@/lib/permissions";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { deleteImageSet, saveProfileImage, saveImageSet, UploadError } from "@/lib/uploads";
-import { findUserById, setPasswordHash } from "@/lib/users";
+import { findUserById, setPasswordHash, unlinkOAuthIdentity } from "@/lib/users";
+import { authPersistenceEnabled, reservePersistentRateLimit } from "@/lib/auth-persistence";
+import { resolveClientIp } from "@/lib/client-ip";
 import { saveProfileDetails } from "@/lib/profile";
 import { CommunityError } from "@/lib/discovery-community/model";
 import { setPhotoTags, parseTagList } from "@/lib/tags";
+import { consumeReauthGrant, revokeAllSessions, revokeSessionDigest, sessionRegistryEnabled, REAUTH_COOKIE } from "@/lib/session-registry";
+import type { Provider } from "@/lib/oauth";
 
 const clip = (fd: FormData, k: string, n: number) => String(fd.get(k) ?? "").trim().slice(0, n);
-const to = (path: string, key: "ok" | "error", msg: string) => redirect(`${path}?${key}=${encodeURIComponent(msg)}`);
+const to = (path: string, key: "ok" | "error", msg: string): never => redirect(`${path}?${key}=${encodeURIComponent(msg)}`);
 
 // ===== Hồ sơ =====
 export async function updateProfileAction(fd: FormData): Promise<void> {
@@ -42,13 +48,91 @@ export async function changePasswordAction(fd: FormData): Promise<void> {
   if (next.length < 8 || next.length > 128) to("/account/security", "error", "Mật khẩu mới cần từ 8 đến 128 ký tự.");
   if (next !== String(fd.get("confirm") ?? "")) to("/account/security", "error", "Hai mật khẩu mới chưa khớp.");
 
-  const db = await findUserById(user.id);
-  if (db?.passwordHash && !(await verifyPassword(current, db.passwordHash))) {
-    to("/account/security", "error", "Mật khẩu hiện tại chưa đúng.");
+  if (authPersistenceEnabled()) {
+    const ip = resolveClientIp(await headers());
+    const limit = await reservePersistentRateLimit([
+      { operation: "change-account", key: user.id, limit: 5, windowSeconds: 900 },
+      { operation: "change-ip", key: ip || "unknown", limit: 10, windowSeconds: 900 },
+    ]);
+    if (!limit.ok) to("/account/security", "error", "Bạn đã thử đổi mật khẩu quá nhiều lần. Vui lòng thử lại sau.");
   }
-  await setPasswordHash(user.id, await hashPassword(next));
-  await logActivity({ userId: user.id, action: "password.change" });
+
+  await withAuthLock(`password:${user.id}`, async () => {
+    // Re-read inside the per-account lock so two concurrent changes cannot
+    // both succeed against the same old credential.
+    const db = await findUserById(user.id);
+    if (!db) { to("/account/security", "error", "Tài khoản không còn khả dụng."); return; }
+    if (db.passwordHash) {
+      if (!(await verifyPassword(current, db.passwordHash))) to("/account/security", "error", "Mật khẩu hiện tại chưa đúng.");
+    } else {
+      if (!sessionRegistryEnabled()) to("/account/security", "error", "Cần xác thực lại bằng OAuth trước khi đặt mật khẩu.");
+      const grant = (await cookies()).get(REAUTH_COOKIE)?.value;
+      const sid = await getCurrentSessionId();
+      if (!grant || !sid || !(await consumeReauthGrant(grant, user.id, sid, "password_initialize"))) to("/account/security", "error", "Hãy xác thực lại bằng Google/Facebook trước khi đặt mật khẩu.");
+      (await cookies()).delete(REAUTH_COOKIE);
+    }
+    const nextHash = await hashPassword(next);
+    const updated = await setPasswordHash(user.id, nextHash, db?.passwordHash);
+    if (updated === false) to("/account/security", "error", "Mật khẩu vừa thay đổi ở phiên khác. Hãy đăng nhập lại rồi thử lại.");
+    await logActivity({ userId: user.id, action: "password.change" });
+    try {
+      await createSession(user.id, nextHash, "password");
+    } catch {
+      // The credential update is committed; the old JWT is invalid now. Tell
+      // the user to authenticate again instead of pretending the session won.
+      to("/account/security", "error", "Mật khẩu đã được cập nhật. Hãy đăng nhập lại để tiếp tục.");
+    }
+  });
   to("/account/security", "ok", "Đã đổi mật khẩu.");
+}
+
+export async function revokeSessionAction(digest: string): Promise<void> {
+  const user = await requireUser("/account/security");
+  if (!sessionRegistryEnabled()) to("/account/security", "error", "Quản lý phiên chưa được bật trên môi trường này.");
+  if (!/^[a-f0-9]{64}$/i.test(digest)) to("/account/security", "error", "Phiên không hợp lệ.");
+  await revokeSessionDigest(digest, user.id, "user_revoked");
+  revalidatePath("/account/security");
+  to("/account/security", "ok", "Đã đăng xuất phiên đã chọn.");
+}
+
+export async function revokeOtherSessionsAction(): Promise<void> {
+  const user = await requireUser("/account/security");
+  const current = await getCurrentSessionId();
+  if (!sessionRegistryEnabled() || !current) { to("/account/security", "error", "Quản lý phiên chưa được bật trên môi trường này."); return; }
+  await revokeAllSessions(user.id, "all_other_sessions_revoked", current);
+  await logActivity({ userId: user.id, action: "security.sessions.revoke_others" });
+  revalidatePath("/account/security");
+  to("/account/security", "ok", "Đã đăng xuất các thiết bị khác.");
+}
+
+export async function revokeAllSessionsAction(): Promise<void> {
+  const user = await requireUser("/account/security");
+  if (!sessionRegistryEnabled()) to("/account/security", "error", "Quản lý phiên chưa được bật trên môi trường này.");
+  await revokeAllSessions(user.id, "all_sessions_revoked");
+  await logActivity({ userId: user.id, action: "security.sessions.revoke_all" });
+  await destroySession();
+  to("/login?next=/account/security", "ok", "Đã đăng xuất tất cả thiết bị.");
+}
+
+export async function unlinkOAuthAction(provider: Provider, fd: FormData): Promise<void> {
+  const user = await requireUser("/account/security");
+  if (provider !== "google" && provider !== "facebook") to("/account/security", "error", "Nhà cung cấp không hợp lệ.");
+  const db = await findUserById(user.id);
+  if (!db) { to("/account/security", "error", "Tài khoản không còn khả dụng."); return; }
+  if (db.passwordHash) {
+    if (!(await verifyPassword(String(fd.get("current") ?? ""), db.passwordHash))) to("/account/security", "error", "Cần nhập đúng mật khẩu hiện tại để hủy liên kết.");
+  } else {
+    if (!sessionRegistryEnabled()) to("/account/security", "error", "Cần bật Session Registry để xác thực lại OAuth.");
+    const grant = (await cookies()).get(REAUTH_COOKIE)?.value;
+    const sid = await getCurrentSessionId();
+    if (!grant || !sid || !(await consumeReauthGrant(grant, user.id, sid, "oauth_unlink"))) to("/account/security", "error", "Hãy xác thực lại với nhà cung cấp trước khi hủy liên kết.");
+    (await cookies()).delete(REAUTH_COOKIE);
+  }
+  const result = await unlinkOAuthIdentity(user.id, provider);
+  if (!result.ok) to("/account/security", "error", result.reason === "last_method" ? "Không thể hủy phương thức đăng nhập cuối cùng." : "Không thể hủy liên kết phương thức này.");
+  await logActivity({ userId: user.id, action: "security.oauth_unlinked", detail: provider });
+  revalidatePath("/account/security");
+  to("/account/security", "ok", "Đã hủy liên kết.");
 }
 
 // ===== Bộ sưu tập =====

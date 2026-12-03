@@ -1,0 +1,450 @@
+/* Trang Founder Profile (/FounderTheLiems) — 100% dùng design tokens Light/Dark của website */
+
+.pageWrap {
+  overflow-x: clip;
+}
+
+.heroSection {
+  position: relative;
+  overflow-x: clip;
+  background:
+    radial-gradient(ellipse 55% 48% at 82% 24%, color-mix(in srgb, var(--color-gold) 12%, transparent), transparent 65%),
+    radial-gradient(ellipse 50% 44% at 14% 78%, color-mix(in srgb, var(--chart-1) 11%, transparent), transparent 65%),
+    var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.heroGridBg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.48;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--line) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) 55%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 80% 75% at 50% 40%, #000 35%, transparent 100%);
+}
+
+/* ===== Animation riêng cho dòng "Founder & Administrator — TheLiems" ===== */
+.roleRunnerWrap {
+  position: relative;
+  width: 100%;
+  max-width: 36rem;
+  overflow: hidden;
+  container-type: inline-size;
+  mask-image: linear-gradient(to right, #000 0%, #000 94%, transparent 100%);
+}
+
+.roleRunnerText {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform, opacity;
+  animation: founderRoleSweep 8.2s linear infinite;
+}
+
+@keyframes founderRoleSweep {
+  0%,
+  30% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.32, 0, 0.68, 0.2);
+  }
+  58% {
+    transform: translate3d(100cqi, 0, 0);
+    opacity: 0;
+  }
+  59% {
+    transform: translate3d(-102%, 0, 0);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  63% {
+    transform: translate3d(-86%, 0, 0);
+    opacity: 1;
+  }
+  96%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+/* ===== Running Text Marquee (trái sang phải, liền mạch, không giật) ===== */
+.marqueeBand {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  padding: 1.05rem 0;
+  user-select: none;
+}
+
+.marqueeBand::before,
+.marqueeBand::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4rem;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.marqueeBand::before {
+  left: 0;
+  background: linear-gradient(to right, var(--surface), transparent);
+}
+
+.marqueeBand::after {
+  right: 0;
+  background: linear-gradient(to left, var(--surface), transparent);
+}
+
+.marqueeTrack {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: founderMarqueeLtr 32s linear infinite;
+}
+
+.marqueeBand:hover .marqueeTrack {
+  animation-play-state: paused;
+}
+
+.marqueeGroup {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.marqueeItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.35rem;
+  padding-right: 1.35rem;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.marqueeDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-gold);
+  flex-shrink: 0;
+}
+
+@keyframes founderMarqueeLtr {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ===== Interactive Hanging ID Card Stage ===== */
+.cardStage {
+  position: relative;
+  width: 100%;
+  max-width: 390px;
+  height: 750px;
+  margin-inline: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  perspective: 1100px;
+  user-select: none;
+}
+
+.lanyardTopMount {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 58px;
+  height: 6px;
+  transform: translateX(-50%);
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(90deg, var(--color-navy-deep), var(--color-navy), var(--color-navy-deep));
+  border: 1px solid color-mix(in srgb, var(--color-gold) 55%, var(--line));
+  border-top: none;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--color-navy-deep) 30%, transparent);
+  z-index: 7;
+  pointer-events: none;
+}
+
+.lanyardSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.cardPivot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 312px;
+  max-width: calc(100vw - 2.25rem);
+  transform-origin: 50% 18px;
+  will-change: transform;
+  z-index: 4;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+
+.cardPivot:active,
+.cardPivot[data-dragging="1"] {
+  cursor: grabbing;
+}
+
+.cardPivot:focus-visible .idCard {
+  box-shadow:
+    0 0 0 3px var(--color-gold),
+    0 24px 55px color-mix(in srgb, var(--color-navy-deep) 24%, transparent);
+}
+
+.claspHitArea {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  width: 72px;
+  height: 44px;
+  transform: translateX(-50%);
+  cursor: grab;
+  touch-action: none;
+  z-index: 8;
+}
+
+.cardPivot[data-dragging="1"] .claspHitArea {
+  cursor: grabbing;
+}
+
+.idCard {
+  position: relative;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--line) 90%, var(--color-gold) 18%);
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--line) 36%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) 36%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+  color: var(--fg);
+  box-shadow:
+    0 24px 54px -14px color-mix(in srgb, var(--color-navy-deep) 24%, transparent),
+    0 6px 18px -6px color-mix(in srgb, var(--color-navy-deep) 14%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #ffffff 30%, transparent);
+  overflow: hidden;
+  transition: box-shadow 220ms ease, border-color 220ms ease;
+}
+
+.cardPivot:hover .idCard {
+  border-color: color-mix(in srgb, var(--color-gold) 65%, var(--line));
+  box-shadow:
+    0 30px 64px -16px color-mix(in srgb, var(--color-navy-deep) 30%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-gold) 30%, transparent);
+}
+
+.cardGlare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: var(--glare-opacity, 0);
+  background: radial-gradient(
+    circle 210px at var(--glare-x, 50%) var(--glare-y, 30%),
+    color-mix(in srgb, var(--color-gold-light) 22%, #ffffff 14%),
+    transparent 65%
+  );
+  transition: opacity 220ms ease;
+}
+
+.cardSlot {
+  width: 54px;
+  height: 11px;
+  margin: 12px auto 0;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1.5px solid color-mix(in srgb, var(--line) 85%, var(--fg) 15%);
+  box-shadow: inset 0 2px 4px color-mix(in srgb, var(--color-navy-deep) 28%, transparent);
+}
+
+.verticalTag {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--link);
+  opacity: 0.85;
+  user-select: none;
+}
+
+.cardFooterBand {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.cardNamePlate {
+  border: 1px solid color-mix(in srgb, var(--color-gold) 30%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 10%, transparent);
+}
+
+.cardDisplayName {
+  margin-inline: auto;
+  max-width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ===== Skill Cards (không có thanh tiến trình / chỉ số) ===== */
+.skillCard {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 6px 20px -14px color-mix(in srgb, var(--color-navy-deep) 16%, transparent);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 260ms ease;
+}
+
+.skillCard::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--color-gold), color-mix(in srgb, var(--color-gold-light) 45%, transparent));
+  opacity: 0.45;
+  transition: opacity 220ms ease;
+}
+
+.skillIconWrap {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, background-color 220ms ease;
+}
+
+.skillCard:hover {
+  transform: translateY(-5px);
+  border-color: color-mix(in srgb, var(--color-gold) 60%, var(--line));
+  box-shadow:
+    0 22px 44px -20px color-mix(in srgb, var(--color-navy-deep) 28%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-gold) 20%, transparent);
+}
+
+.skillCard:hover::before {
+  opacity: 1;
+}
+
+.skillCard:hover .skillIconWrap {
+  transform: scale(1.06);
+  border-color: color-mix(in srgb, var(--color-gold) 75%, transparent);
+}
+
+/* ===== Nút Let's Connect xanh lá neon (chỉ áp dụng cho nút này) ===== */
+.connectNeonBtn {
+  background: #39ff14;
+  color: #071a0b;
+  border: 1px solid #26c408;
+  box-shadow:
+    0 0 16px rgba(57, 255, 20, 0.38),
+    0 6px 16px -8px rgba(7, 26, 11, 0.28);
+  transition: transform 180ms ease, box-shadow 200ms ease, background-color 180ms ease;
+}
+
+.connectNeonBtn:hover {
+  background: #4eff2d;
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 24px rgba(57, 255, 20, 0.56),
+    0 8px 20px -8px rgba(7, 26, 11, 0.3);
+}
+
+:global([data-theme="dark"]) .connectNeonBtn {
+  border-color: rgba(57, 255, 20, 0.75);
+  box-shadow:
+    0 0 20px rgba(57, 255, 20, 0.45),
+    0 0 6px rgba(57, 255, 20, 0.3);
+}
+
+:global([data-theme="dark"]) .connectNeonBtn:hover {
+  background: #53ff33;
+  box-shadow:
+    0 0 28px rgba(57, 255, 20, 0.65),
+    0 0 10px rgba(57, 255, 20, 0.4);
+}
+
+/* ===== Responsive ===== */
+@media (max-width: 1023px) {
+  .cardStage {
+    height: 730px;
+  }
+}
+
+@media (max-width: 640px) {
+  .cardStage {
+    height: 710px;
+    max-width: 340px;
+  }
+
+  .cardPivot {
+    width: 292px;
+  }
+}
+
+@media (max-width: 380px) {
+  .cardStage {
+    height: 690px;
+  }
+
+  .cardPivot {
+    width: 274px;
+  }
+}
+
+/* ===== Reduced Motion ===== */
+@media (prefers-reduced-motion: reduce) {
+  .marqueeTrack,
+  .roleRunnerText {
+    animation: none;
+    transform: none;
+    opacity: 1;
+  }
+
+  .roleRunnerWrap {
+    mask-image: none;
+  }
+
+  .roleRunnerText {
+    white-space: normal;
+  }
+
+  .skillCard,
+  .skillIconWrap,
+  .connectNeonBtn,
+  .idCard,
+  .cardGlare {
+    transition: none;
+  }
+
+  .skillCard:hover,
+  .skillCard:hover .skillIconWrap,
+  .connectNeonBtn:hover {
+    transform: none;
+  }
+}

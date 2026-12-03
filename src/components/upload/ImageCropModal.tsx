@@ -56,9 +56,10 @@ export function ImageCropModal({
   const [mounted, setMounted] = useState(false);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [natural, setNatural] = useState<NaturalSize | null>(null);
-  const [frameSize, setFrameSize] = useState<{ w: number; h: number }>({
-    w: spec.aspect === 1 ? 300 : 560,
-    h: spec.aspect === 1 ? 300 : Math.round(560 / spec.aspect),
+  const [frameSize, setFrameSize] = useState<{ w: number; h: number }>(() => {
+    if (spec.aspect === 1) return { w: 300, h: 300 };
+    if (spec.aspect <= 1.35) return { w: 320, h: Math.round(320 / spec.aspect) };
+    return { w: 560, h: Math.round(560 / spec.aspect) };
   });
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -85,9 +86,15 @@ export function ImageCropModal({
     if (!sourceFile) return;
     function measure() {
       const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+      const vh = typeof window !== "undefined" ? window.innerHeight : 800;
       if (spec.aspect === 1) {
         const size = Math.min(320, Math.max(220, vw - 56));
         setFrameSize({ w: size, h: size });
+      } else if (spec.aspect <= 1.35) {
+        const maxW = Math.min(340, Math.max(220, vw - 56));
+        const maxH = Math.min(340, Math.max(210, Math.round(vh * 0.44)));
+        const h = Math.min(maxH, Math.round(maxW / spec.aspect));
+        setFrameSize({ w: Math.round(h * spec.aspect), h });
       } else {
         const w = Math.min(600, Math.max(260, vw - 48));
         setFrameSize({ w, h: Math.round(w / spec.aspect) });

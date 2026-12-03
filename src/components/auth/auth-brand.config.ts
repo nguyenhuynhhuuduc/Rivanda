@@ -10,7 +10,7 @@ export const AUTH_BRAND_CONFIG = {
   imageSrc: authEditorial.src,
   imageAlt: "Khung vòm đá mở ra cảnh quan núi non phủ sương và con đường hành trình",
   objectPosition: "50% 42%",
-  kicker: "Rivanda",
+  kicker: "TheLiems",
   sloganLine1: "Mỗi hành trình,",
   sloganLine2: "một câu chuyện.",
   description: "Khám phá thế giới qua góc nhìn của riêng bạn.",

@@ -1,44 +1,292 @@
 import Link from "next/link";
 import { BlogListItem } from "@/components/blog/BlogListItem";
-import { btnPrimary, Container, Empty, inputCls, PageHeading, Pagination } from "@/components/ui/kit";
+import { btnOutline, btnPrimary, Chip, Container, Eyebrow, Pagination } from "@/components/ui/kit";
 import { listBlogEntries } from "@/lib/blog-list";
-import { blogFoundationReady, listBlogTopics } from "@/lib/blog-read";
+import { blogFoundationReady, getBlogTagBySlug, listBlogTopics, type BlogSort } from "@/lib/blog-read";
 import { getCurrentUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Blog", alternates: { canonical: "/documents/blog" } };
+export const metadata = {
+  title: "Blog",
+  description: "Chia sẻ kinh nghiệm du lịch, nấu ăn, đời sống, làm đẹp, sức khỏe và những góc nhìn đáng đọc trên Rivanda.",
+  alternates: { canonical: "/documents/blog" },
+};
 const PAGE_SIZE = 12;
 
-export default async function BlogPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string; topic?: string }> }) {
+export default async function BlogPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string; q?: string; topic?: string; tag?: string; sort?: string }>;
+}) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 80) : "";
-  const topic = typeof sp.topic === "string" && sp.topic.length <= 120 ? sp.topic : "";
-  const [ready, topics, user] = await Promise.all([blogFoundationReady(), listBlogTopics(), getCurrentUser()]);
+  const topic = typeof sp.topic === "string" && sp.topic.length <= 120 ? sp.topic.trim() : "";
+  const tag = typeof sp.tag === "string" && sp.tag.length <= 60 ? sp.tag.trim().toLowerCase() : "";
+  const sort: BlogSort = sp.sort === "popular" ? "popular" : "newest";
+
+  const [ready, topics, user, activeTag] = await Promise.all([
+    blogFoundationReady(),
+    listBlogTopics(),
+    getCurrentUser(),
+    tag ? getBlogTagBySlug(tag) : Promise.resolve(null),
+  ]);
+
   const rawPage = typeof sp.page === "string" ? Number.parseInt(sp.page, 10) : 1;
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 && Number.isSafeInteger((rawPage - 1) * PAGE_SIZE) ? rawPage : 1;
-  const { entries, total } = await listBlogEntries({ q: q || undefined, topic: topic || undefined, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
-  const hrefFor = (n: number) => {
+
+  const { entries, total } = await listBlogEntries({
+    q: q || undefined,
+    topic: topic || undefined,
+    tag: tag || undefined,
+    sort,
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
+  });
+
+  const buildHref = (overrides: { q?: string; topic?: string; tag?: string; sort?: BlogSort; page?: number }) => {
+    const nextQ = overrides.q !== undefined ? overrides.q : q;
+    const nextTopic = overrides.topic !== undefined ? overrides.topic : topic;
+    const nextTag = overrides.tag !== undefined ? overrides.tag : tag;
+    const nextSort = overrides.sort !== undefined ? overrides.sort : sort;
+    const nextPage = overrides.page ?? 1;
+
     const query = new URLSearchParams();
-    if (q) query.set("q", q);
-    if (topic) query.set("topic", topic);
-    query.set("page", String(n));
-    return `/documents/blog?${query}`;
+    if (nextQ) query.set("q", nextQ);
+    if (nextTopic) query.set("topic", nextTopic);
+    if (nextTag) query.set("tag", nextTag);
+    if (nextSort === "popular") query.set("sort", "popular");
+    if (nextPage > 1) query.set("page", String(nextPage));
+    const qs = query.toString();
+    return qs ? `/documents/blog?${qs}` : "/documents/blog";
   };
+
+  const hasFilters = Boolean(q || topic || tag);
+  const activeTopicObj = topics.find((t) => t.slug === topic) ?? null;
+  const showFeatured = page === 1 && !hasFilters && sort === "newest" && entries.length > 0;
+  const featuredEntry = showFeatured ? entries[0] : null;
+  const gridEntries = showFeatured ? entries.slice(1) : entries;
+
+  const writeHref = user
+    ? user.role === "admin"
+      ? "/admin/blog/new"
+      : "/account/blog/new"
+    : "/login?next=%2Faccount%2Fblog%2Fnew";
+  const manageHref = user?.role === "admin" ? "/admin/blog" : "/account/blog";
+
   return (
-    <Container className="py-14">
-      <Link href="/" className="text-sm text-muted hover:text-fg">← Trang chủ</Link>
-      <div className="mt-6"><PageHeading eyebrow="Blog" title="Blog" subtitle="Bài viết về những điều tôi học và nghĩ." /></div>
-      <form action="/documents/blog" className="mb-5 flex max-w-xl flex-col gap-3 sm:flex-row">
-        <label htmlFor="blog-q" className="sr-only">Tìm bài viết Blog</label>
-        <input id="blog-q" name="q" defaultValue={q} maxLength={80} placeholder="Tìm theo tiêu đề hoặc mô tả..." className={`${inputCls} min-w-0 flex-1`} />
-        {ready && <><label htmlFor="blog-topic" className="sr-only">Lọc chủ đề</label><select id="blog-topic" name="topic" defaultValue={topic} className={`${inputCls} min-w-0 sm:w-48`}><option value="">Tất cả chủ đề</option>{topics.map((t) => <option key={t.id} value={t.slug}>{t.name}</option>)}</select></>}
-        <button className={btnPrimary}>Tìm kiếm</button>
-      </form>
-      {ready ? <Link href={user ? "/account/blog" : "/login?next=%2Faccount%2Fblog"} className="mb-8 inline-block text-sm text-link underline">{user ? "Quản lý / viết Blog của tôi" : "Đăng nhập để viết Blog"}</Link> : <p role="status" className="mb-8 text-sm text-muted">Chủ đề và đăng bài của thành viên đang khóa: migration 006 chưa sẵn sàng. Bài Blog cũ vẫn được giữ nguyên.</p>}
-      {entries.length ? (
-        <ul className="space-y-5">{entries.map((entry) => <BlogListItem key={entry.post.id} entry={entry} />)}</ul>
-      ) : <Empty>{q || topic ? "Không tìm thấy bài viết phù hợp." : "Chưa có bài viết nào."}{(q || topic) && <Link href="/documents/blog" className="ml-2 text-link underline">Xóa bộ lọc</Link>}</Empty>}
-      <Pagination page={page} totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))} hrefFor={hrefFor} />
+    <Container className="py-10 sm:py-14">
+      <div className="flex items-center justify-between gap-4">
+        <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-muted transition hover:text-fg">
+          ← Trang chủ
+        </Link>
+        {ready && user && (
+          <Link href={manageHref} className="text-sm font-medium text-link underline-offset-4 hover:underline">
+            {user.role === "admin" ? "Quản trị Blog" : "Bài viết của tôi"}
+          </Link>
+        )}
+      </div>
+
+      {/* Editorial Masthead */}
+      <header className="mt-6 flex flex-col gap-6 border-b border-line pb-8 lg:flex-row lg:items-end lg:justify-between">
+        <div className="max-w-2xl">
+          <Eyebrow>Rivanda Journal · Blog</Eyebrow>
+          <h1 className="mt-3 font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
+            Blog &amp; Chia sẻ
+          </h1>
+          <p className="mt-3.5 font-serif text-lg leading-relaxed text-muted sm:text-xl">
+            Không gian lưu giữ trải nghiệm du lịch, ẩm thực, lối sống, làm đẹp và sức khỏe từ cộng đồng Rivanda.
+          </p>
+        </div>
+
+        {ready && (
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href={writeHref} className={btnPrimary}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </svg>
+              <span>{user ? "Viết bài mới" : "Đăng nhập để viết Blog"}</span>
+            </Link>
+            {user?.role === "admin" && (
+              <Link href="/admin/blog/topics" className={btnOutline}>
+                Quản lý chủ đề
+              </Link>
+            )}
+          </div>
+        )}
+      </header>
+
+      {!ready && (
+        <p role="status" className="mt-6 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-fg">
+          Chủ đề và đăng bài của thành viên đang khóa: migration 006 chưa sẵn sàng. Bài Blog cũ vẫn được giữ nguyên.
+        </p>
+      )}
+
+      {/* Search & Sort Controls */}
+      <section aria-label="Tìm kiếm và lọc bài viết" className="mt-7 rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <form action="/documents/blog" className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row">
+            {topic && <input type="hidden" name="topic" value={topic} />}
+            {tag && <input type="hidden" name="tag" value={tag} />}
+            {sort === "popular" && <input type="hidden" name="sort" value="popular" />}
+
+            <div className="relative min-w-0 flex-1">
+              <label htmlFor="blog-q" className="sr-only">Tìm bài viết Blog</label>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                id="blog-q"
+                name="q"
+                defaultValue={q}
+                maxLength={80}
+                placeholder="Tìm bài viết theo tiêu đề hoặc mô tả..."
+                className="w-full rounded-xl border border-line bg-bg py-2.5 pr-4 pl-10 text-sm text-fg placeholder:text-muted outline-none transition focus:border-gold sm:text-[15px]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="inline-flex shrink-0 items-center justify-center rounded-xl bg-accent px-5 py-2.5 text-sm font-medium text-accent-fg transition hover:opacity-90"
+            >
+              Tìm kiếm
+            </button>
+          </form>
+
+          {/* Sort Pills */}
+          <div role="group" aria-label="Sắp xếp bài viết" className="flex shrink-0 items-center gap-1.5 self-start rounded-xl border border-line bg-bg p-1 lg:self-auto">
+            <Link
+              href={buildHref({ sort: "newest", page: 1 })}
+              aria-current={sort === "newest" ? "true" : undefined}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition sm:text-sm ${
+                sort === "newest" ? "bg-accent text-accent-fg shadow-xs" : "text-muted hover:text-fg"
+              }`}
+            >
+              Mới nhất
+            </Link>
+            <Link
+              href={buildHref({ sort: "popular", page: 1 })}
+              aria-current={sort === "popular" ? "true" : undefined}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition sm:text-sm ${
+                sort === "popular" ? "bg-accent text-accent-fg shadow-xs" : "text-muted hover:text-fg"
+              }`}
+            >
+              Xem nhiều
+            </Link>
+          </div>
+        </div>
+
+        {/* Dynamic Blog Topics Chips (from DB blog_topics) */}
+        {ready && topics.length > 0 && (
+          <nav aria-label="Chủ đề Blog" className="mt-4 flex flex-wrap items-center gap-2 border-t border-line/70 pt-4">
+            <Chip href={buildHref({ topic: "", page: 1 })} active={!topic}>
+              Tất cả chủ đề
+            </Chip>
+            {topics.map((t) => (
+              <Chip key={t.id} href={buildHref({ topic: t.slug, page: 1 })} active={topic === t.slug}>
+                {t.name}
+              </Chip>
+            ))}
+          </nav>
+        )}
+      </section>
+
+      {/* Active Filter Status */}
+      {hasFilters && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-card/50 px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2 text-muted">
+            <span>
+              Tìm thấy <strong className="font-semibold text-fg">{total}</strong> bài viết
+            </span>
+            {activeTopicObj && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 text-xs font-medium text-link">
+                Chủ đề: {activeTopicObj.name}
+                <Link href={buildHref({ topic: "", page: 1 })} aria-label="Bỏ lọc chủ đề" className="hover:text-fg">×</Link>
+              </span>
+            )}
+            {tag && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-fg">
+                #{activeTag?.name ?? tag}
+                <Link href={buildHref({ tag: "", page: 1 })} aria-label="Bỏ lọc thẻ" className="text-muted hover:text-fg">×</Link>
+              </span>
+            )}
+            {q && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-fg">
+                “{q}”
+                <Link href={buildHref({ q: "", page: 1 })} aria-label="Xóa từ khóa tìm kiếm" className="text-muted hover:text-fg">×</Link>
+              </span>
+            )}
+          </div>
+          <Link href="/documents/blog" className="text-xs font-medium text-link underline-offset-4 hover:underline sm:text-sm">
+            Xóa tất cả bộ lọc
+          </Link>
+        </div>
+      )}
+
+      {/* Blog Articles Feed */}
+      <section aria-label="Danh sách bài viết Blog" className="mt-8">
+        {entries.length > 0 ? (
+          <div className="space-y-8">
+            {featuredEntry && <BlogListItem entry={featuredEntry} featured />}
+            {gridEntries.length > 0 && (
+              <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {gridEntries.map((entry) => (
+                  <BlogListItem key={entry.post.id} entry={entry} />
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-line bg-surface/60 px-6 py-16 text-center">
+            <div
+              aria-hidden="true"
+              className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-link"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+            </div>
+            <h2 className="mt-4 font-display text-2xl font-bold tracking-tight">
+              {hasFilters ? "Không tìm thấy bài viết phù hợp" : "Chưa có bài viết Blog nào"}
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
+              {hasFilters
+                ? "Hãy thử từ khóa khác, đổi chủ đề hoặc xóa bộ lọc để xem toàn bộ bài viết đã xuất bản."
+                : "Các bài chia sẻ mới về du lịch, nấu ăn, đời sống, làm đẹp và sức khỏe sẽ xuất hiện tại đây sau khi được xuất bản."}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              {hasFilters ? (
+                <Link href="/documents/blog" className={btnOutline}>
+                  Xóa bộ lọc
+                </Link>
+              ) : (
+                ready && (
+                  <Link href={writeHref} className={btnPrimary}>
+                    {user ? "Viết bài Blog đầu tiên" : "Đăng nhập để chia sẻ bài viết"}
+                  </Link>
+                )
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <Pagination
+        page={page}
+        totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))}
+        hrefFor={(n) => buildHref({ page: n })}
+      />
     </Container>
   );
 }

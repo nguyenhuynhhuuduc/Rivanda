@@ -5,8 +5,10 @@ import {
   CODE_LANGUAGE_LABELS,
   createHeadingIdAllocator,
   normalizeMarkdown,
+  remarkRichBlocks,
   remarkSoftBreaks,
 } from "@/lib/markdown";
+import { normalizeImageAlign, normalizeImageWidth } from "@/lib/editor-markdown";
 
 function textOf(node: React.ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -33,12 +35,12 @@ export function Markdown({ children }: { children: string }) {
   return (
     <div className="md">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkSoftBreaks]}
+        remarkPlugins={[remarkGfm, remarkRichBlocks, remarkSoftBreaks]}
         components={{
-          h1: ({ children }) => <h1>{children}</h1>,
-          h2: ({ children }) => <h2 id={nextId(textOf(children))}>{children}</h2>,
-          h3: ({ children }) => <h3 id={nextId(textOf(children))}>{children}</h3>,
-          h4: ({ children }) => <h4>{children}</h4>,
+          h1: ({ children, className }) => <h1 className={className}>{children}</h1>,
+          h2: ({ children, className }) => <h2 id={nextId(textOf(children))} className={className}>{children}</h2>,
+          h3: ({ children, className }) => <h3 id={nextId(textOf(children))} className={className}>{children}</h3>,
+          h4: ({ children, className }) => <h4 className={className}>{children}</h4>,
           a: ({ href, children }) => {
             const external = typeof href === "string" && /^https?:\/\//.test(href);
             return (
@@ -50,14 +52,33 @@ export function Markdown({ children }: { children: string }) {
               </a>
             );
           },
-          img: ({ src, alt }) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={typeof src === "string" ? src : undefined}
-              alt={alt ?? ""}
-              loading="lazy"
-            />
-          ),
+          img: (props) => {
+            const { src, alt, title } = props;
+            const rawProps = props as Record<string, unknown>;
+            const safeSrc = typeof src === "string" ? src : undefined;
+            const align = normalizeImageAlign(typeof rawProps["data-align"] === "string" ? rawProps["data-align"] : null);
+            const width = normalizeImageWidth(typeof rawProps["data-width"] === "string" ? rawProps["data-width"] : null);
+            const hasRichMeta = Boolean(title || align || width);
+            if (hasRichMeta) {
+              const alignCls = align ? `md-img-align-${align}` : "md-img-align-center";
+              return (
+                <span className={`md-figure ${alignCls}`}>
+                  <span
+                    className="md-figure-frame"
+                    style={width ? { width, maxWidth: "100%" } : undefined}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={safeSrc} alt={alt ?? ""} loading="lazy" />
+                    {title && <span className="md-figcaption">{title}</span>}
+                  </span>
+                </span>
+              );
+            }
+            return (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={safeSrc} alt={alt ?? ""} loading="lazy" />
+            );
+          },
           table: ({ children }) => (
             <div className="md-table-wrap">
               <table>{children}</table>

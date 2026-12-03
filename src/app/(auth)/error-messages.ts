@@ -12,6 +12,7 @@ const MESSAGES: Record<string, string> = {
   unverified_email: "Google chưa xác minh email này. Hãy xác minh email hoặc dùng phương thức khác.",
   no_email: "Tài khoản này không chia sẻ email nên không thể tạo tài khoản. Hãy dùng cách khác.",
   disabled: "Tài khoản này đang bị khóa.",
+  reset_unavailable: "Dịch vụ khôi phục mật khẩu đang tạm thời không khả dụng. Vui lòng thử lại sau.",
 };
 
 export function errorMessage(code: string | undefined): string | undefined {

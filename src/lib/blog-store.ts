@@ -48,7 +48,7 @@ export async function saveBlog(actor: BlogActor, raw: BlogInput, id?: string, ex
     if (input.intent === "publish" && user.role !== "admin") throw new BlogError("Chỉ Admin được xuất bản trực tiếp.");
     await quota(tx, user, "blog_submit", 20);
     const current = id ? await lockPost(tx, id, user, blogRevision(expected)) : null;
-    if (input.intent !== "draft" && user.role !== "admin" && !input.topicId) throw new BlogError("Hãy chọn chủ đề trước khi gửi duyệt.");
+    if (input.intent !== "draft" && !input.topicId) throw new BlogError("Hãy chọn chủ đề Blog phù hợp trước khi gửi duyệt hoặc xuất bản.");
     if (input.topicId) {
       const [topics] = await tx.query<RowDataPacket[]>("SELECT id,is_visible,deleted_at FROM blog_topics WHERE id=? FOR UPDATE", [input.topicId]);
       const topic = topics[0];

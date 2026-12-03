@@ -86,13 +86,8 @@ export function PostForm({ post, defaultType }: { post?: Post; defaultType?: Pos
           required
           rows={24}
           textareaClassName={adminInput}
-          hint={
-            <>
-              Viết bằng Markdown: <code># Tiêu đề</code>, <code>**đậm**</code>, <code>- danh sách</code>,{" "}
-              <code>[chữ](https://link)</code>, <code>![mô tả](https://link-anh)</code>, khối mã bằng ba dấu{" "}
-              <code>`</code> (lệnh căn cột <code>lệnh    : chú thích</code> tự giữ nguyên căn lề).
-            </>
-          }
+          uploadScope="post"
+          hint="Soạn trực quan kèm chèn ảnh tại vị trí con trỏ, hoặc chuyển sang tab Markdown cho bảng và khối lệnh kỹ thuật."
         />
       </Card>
 

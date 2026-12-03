@@ -90,12 +90,19 @@ export function SocialButtonsClient({
             );
           }
 
+          const href = `/api/auth/${id}/start?next=${encodeURIComponent(next)}`;
           return (
-            <button
+            <a
               key={id}
-              type="button"
-              disabled={loadingProvider !== null}
-              onClick={() => startOAuth(id)}
+              href={href}
+              onClick={(event) => {
+                if (loadingProvider) {
+                  event.preventDefault();
+                  return;
+                }
+                startOAuth(id);
+              }}
+              aria-disabled={loadingProvider !== null || undefined}
               aria-busy={isLoading || undefined}
               className={activeBtnCls}
             >
@@ -103,7 +110,7 @@ export function SocialButtonsClient({
               <span>
                 {isLoading ? `Đang kết nối tới ${label}...` : `Đăng nhập bằng ${label}`}
               </span>
-            </button>
+            </a>
           );
         })}
       </div>

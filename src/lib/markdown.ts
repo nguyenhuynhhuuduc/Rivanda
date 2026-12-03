@@ -313,7 +313,118 @@ type MdastNode = {
   type: string;
   value?: string;
   children?: MdastNode[];
+  data?: {
+    hProperties?: Record<string, unknown>;
+  };
 };
+
+const REMARK_ALIGN_OPEN_RE = /^:::align\s+(left|center|right|justify)\s*$/i;
+const REMARK_ALIGN_CLOSE_RE = /^:::\s*$/;
+const REMARK_IMG_ATTR_RE = /^(\{[^}\n]+\})([\s\S]*)$/;
+
+function plainParagraphText(node: MdastNode): string | null {
+  if (node.type !== "paragraph" || !Array.isArray(node.children) || node.children.length !== 1) return null;
+  const only = node.children[0];
+  return only.type === "text" && typeof only.value === "string" ? only.value.trim() : null;
+}
+
+function parseSafeImgAttrs(attrBlock: string): { align?: string; width?: string } {
+  const res: { align?: string; width?: string } = {};
+  const body = attrBlock.slice(1, -1).trim();
+  for (const token of body.split(/\s+/)) {
+    const eq = token.indexOf("=");
+    if (eq <= 0) continue;
+    const key = token.slice(0, eq).toLowerCase();
+    const val = token.slice(eq + 1).toLowerCase();
+    if (key === "align" && (val === "left" || val === "center" || val === "right")) {
+      res.align = val;
+    } else if (key === "width") {
+      const m = /^(\d{1,4})(px|%)$/.exec(val);
+      if (m) {
+        const n = Number.parseInt(m[1], 10);
+        if ((m[2] === "%" && n >= 10 && n <= 100) || (m[2] === "px" && n >= 80 && n <= 1600)) {
+          res.width = `${n}${m[2]}`;
+        }
+      }
+    }
+  }
+  return res;
+}
+
+function appendNodeClass(node: MdastNode, cls: string) {
+  node.data ??= {};
+  node.data.hProperties ??= {};
+  const existing = node.data.hProperties.className;
+  if (Array.isArray(existing)) {
+    if (!existing.includes(cls)) existing.push(cls);
+  } else if (typeof existing === "string" && existing.trim()) {
+    node.data.hProperties.className = [existing, cls];
+  } else {
+    node.data.hProperties.className = [cls];
+  }
+}
+
+/**
+ * Remark plugin an toàn (không dùng HTML thô):
+ * 1. Xử lý khối căn lề `:::align left|center|right|justify` ... `:::`.
+ * 2. Gắn thuộc tính allowlist `{align=left|center|right width=...|...}` vào ảnh Markdown liền trước.
+ */
+export function remarkRichBlocks() {
+  return (tree: MdastNode) => {
+    if (Array.isArray(tree.children)) {
+      const nextChildren: MdastNode[] = [];
+      let i = 0;
+      while (i < tree.children.length) {
+        const cur = tree.children[i];
+        const openText = plainParagraphText(cur);
+        const openMatch = openText ? REMARK_ALIGN_OPEN_RE.exec(openText) : null;
+        if (openMatch) {
+          const align = openMatch[1].toLowerCase();
+          let closeIdx = -1;
+          for (let j = i + 1; j < tree.children.length; j++) {
+            const closeText = plainParagraphText(tree.children[j]);
+            if (closeText && REMARK_ALIGN_CLOSE_RE.test(closeText)) {
+              closeIdx = j;
+              break;
+            }
+          }
+          if (closeIdx > i) {
+            for (let j = i + 1; j < closeIdx; j++) {
+              const inner = tree.children[j];
+              appendNodeClass(inner, `md-align-${align}`);
+              nextChildren.push(inner);
+            }
+            i = closeIdx + 1;
+            continue;
+          }
+        }
+        nextChildren.push(cur);
+        i++;
+      }
+      tree.children = nextChildren;
+    }
+
+    visit(tree, "paragraph", (node: MdastNode) => {
+      if (!Array.isArray(node.children)) return;
+      for (let i = 0; i < node.children.length - 1; i++) {
+        const cur = node.children[i];
+        const next = node.children[i + 1];
+        if (cur.type !== "image" || next.type !== "text" || typeof next.value !== "string") continue;
+        const m = REMARK_IMG_ATTR_RE.exec(next.value);
+        if (!m) continue;
+        const attrs = parseSafeImgAttrs(m[1]);
+        if (!attrs.align && !attrs.width) continue;
+        cur.data ??= {};
+        cur.data.hProperties ??= {};
+        if (attrs.align) cur.data.hProperties["data-align"] = attrs.align;
+        if (attrs.width) cur.data.hProperties["data-width"] = attrs.width;
+        const rest = m[2];
+        if (rest) next.value = rest;
+        else node.children.splice(i + 1, 1);
+      }
+    });
+  };
+}
 
 /**
  * Remark plugin: chuyển xuống dòng đơn (`\n`) trong đoạn văn/trích dẫn/mục danh sách

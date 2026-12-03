@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const migration = () => import(pathToFileURL(path.join(__dirname, '../scripts/migrate-cyber-ips.mjs')));
 
@@ -78,5 +79,15 @@ test('schema có sẵn sai hoặc thiếu unique/check bị chặn trước khi 
       query: async () => [bad === 'unique' ? [] : [{ Non_unique: 0, Column_name: 'id', Key_name: 'PRIMARY' }]],
     };
     await assert.rejects(validateSchema(connection), /ENGINE_MISMATCH|UNIQUE_REQUIRED|CHECK_REQUIRED/);
+  }
+});
+
+test('runtime OAuth/IP schema contract giữ đồng bộ với runner 005', async () => {
+  const { DDL } = await migration();
+  const allocatorSource = fs.readFileSync(path.join(__dirname, '../src/lib/cyber-ip.ts'), 'utf8');
+  const ddl = DDL.join('\n');
+  for (const table of ['cyber_virtual_ips', 'cyber_ip_allocator']) {
+    assert.match(allocatorSource, new RegExp(`\\b${table}\\b`));
+    assert.match(ddl, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
   }
 });

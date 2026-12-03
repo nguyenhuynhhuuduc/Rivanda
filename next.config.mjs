@@ -1,5 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // QA phải có thư mục riêng để tách dev lock/cache khỏi website chính.
+  distDir:
+    process.env.APP_ENV === "qa"
+      ? ".next-qa"
+      : process.env.APP_ENV === "full-qa"
+        ? ".next-full-qa"
+        : ".next",
   // sharp (tạo ảnh thu nhỏ) và nodemailer là thư viện chạy phía server, không đóng gói vào bundle
   serverExternalPackages: ["sharp", "nodemailer"],
   experimental: {

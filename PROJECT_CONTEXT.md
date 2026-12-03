@@ -449,3 +449,304 @@ Các ID khác giữ trạng thái lịch sử/chưa kiểm tra; không tự sử
 | Chưa kiểm tra | Docker image/Linux bootstrap/Volume và Railway staging thật; OAuth/SMTP thật; đăng nhập/đổi mật khẩu/reset/upload thật và concurrency MySQL. Không tạo tài khoản, gửi email hay ghi số liệu để thử |
 
 **Điểm dừng:** sửa logo và kiểm thử liên quan đã hoàn tất trong môi trường cách ly, ngữ cảnh đã cập nhật. Không deploy, migration, dọn file hay triển khai backend Linux; dừng và chờ yêu cầu tiếp theo.
+
+## 12. Authentication — Giai đoạn 1 hoàn tất kiểm thử cô lập — 03/12/2026
+
+Chủ dự án đã phê duyệt Giai đoạn 1: sửa các lỗi Authentication hiện tại, **không thay đổi schema, không migration và không truy cập dữ liệu Production**.
+
+### Đã triển khai
+
+- Đổi mật khẩu đọc lại credential trong khóa theo tài khoản, cập nhật hash và cấp session mới; credential stamp tiếp tục vô hiệu JWT cũ.
+- Reset password dùng `isSmtpConfigured()`, không tạo token khi SMTP chưa hợp lệ; token vừa tạo được đánh dấu dùng nếu gửi mail thất bại; kiểm tra token trước scrypt và giới hạn reset/fogot ở server.
+- Login và thay đổi mật khẩu serialize theo tài khoản/IP trong một process để giảm race condition.
+- OTP verify có quota server-side theo IP/session, single-use/concurrent-safe trong process, dọn map hết hạn; response RegisterForm không còn giả định mọi lỗi là JSON.
+- OAuth callback consume token một lần trong process; replay thiếu cookie trả contract `oauth_failed`, state hết hạn thật vẫn trả `oauth_expired`; provider controls có `href` chuẩn và loading guard.
+- Client IP dùng helper opt-in: `TRUSTED_PROXY=railway` chỉ tin `X-Real-IP`; mặc định không tin forwarding header. Railway công bố `X-Real-IP` là header nhận diện remote IP ([tài liệu Railway](https://docs.railway.com/networking/public-networking/specs-and-limits)).
+- Authentication branding chuyển sang TheLiems; `.env.example` ghi rõ `EMAIL_FROM` ưu tiên và `MAIL_FROM` tương thích ngược.
+
+### File thuộc đợt này
+
+`src/app/(auth)/actions.ts`, `src/app/(auth)/error-messages.ts`, `src/app/(auth)/forgot-password/page.tsx`, `src/app/(light)/account/actions.ts`, `src/app/(light)/account/security/page.tsx`, `src/app/api/auth/[provider]/callback/route.ts`, `src/app/api/auth/register/send-otp/route.ts`, `src/app/api/auth/register/verify-otp/route.ts`, `src/components/auth/RegisterForm.tsx`, `src/components/auth/SocialButtonsClient.tsx`, `src/components/auth/auth-brand.config.ts`, `src/lib/activity.ts`, `src/lib/auth-lock.ts`, `src/lib/client-ip.ts`, `src/lib/mail.ts`, `src/lib/oauth-state.ts`, `src/lib/password-reset.ts`, `src/lib/ratelimit.ts`, `src/lib/register-otp.ts`, cùng test Authentication liên quan.
+
+### Kiểm thử và giới hạn
+
+| Kiểm tra | Kết quả |
+|---|---|
+| TypeScript | PASS |
+| Auth/OAuth/security regression | **68/68 PASS** |
+| Test mới Giai đoạn 1 | **7/7 PASS** |
+| MySQL OAuth QA | **8 SKIPPED**, chưa có QA env; không dùng DB thật |
+| Lint | NOT RUN — `package.json` chưa có script `lint` |
+| Production build | BLOCKED bởi không tải được Google Fonts trong môi trường kiểm thử; không phải lỗi TypeScript |
+
+### Backlog còn mở
+
+- **P1:** OTP và rate limit persistent/distributed; trusted proxy cần cấu hình `TRUSTED_PROXY=railway` và xác minh topology từng môi trường; session registry/revoke từng thiết bị chưa triển khai.
+- **P2:** `email_verified_at`, hủy liên kết OAuth, test SMTP/provider thật, MySQL QA concurrency thật và chuẩn hóa tài liệu cũ trong `PROJECT_CONTEXT.md`.
+- **P3:** lint script, browser UX/accessibility Authentication.
+
+Không thay đổi database/schema/dữ liệu Production, không cài dependency, không commit/push/deploy. Rollback an toàn: hoàn tác riêng các file thuộc mục “File thuộc đợt này”, giữ nguyên toàn bộ thay đổi pre-existing ngoài Authentication.
+
+## 13. Authentication — Giai đoạn 2A thiết kế persistent/distributed — 03/12/2026
+
+Chủ dự án đã nghiệm thu Giai đoạn 1 và phê duyệt **chỉ Giai đoạn 2A**. Đợt này chỉ audit bổ sung, thiết kế kiến trúc, migration nháp và kế hoạch QA; **không sửa mã ứng dụng, không chạy migration, không thay đổi database/dữ liệu, không cài dependency, không deploy**.
+
+### Tài liệu và migration nháp
+
+- Thiết kế đầy đủ: [`docs/auth/AUTH_PHASE2A_DESIGN.md`](docs/auth/AUTH_PHASE2A_DESIGN.md).
+- SQL nháp QA-only: [`sql/planned/012_auth_persistence.sql`](sql/planned/012_auth_persistence.sql). File nằm dưới `sql/planned`, không được `init-db` tự áp dụng và chưa có marker/history insert.
+
+### Kiến trúc đề xuất
+
+- Bổ sung nullable `users.email_verified_at`; `NULL` giữ nghĩa legacy/unknown, không backfill hoặc khóa tài khoản cũ.
+- Bốn bảng additive: `auth_registration_sessions` (OTP digest/HMAC, lifecycle và password hash tạm), `auth_rate_limit_buckets` (fixed-window HMAC key), `auth_oauth_flows` (atomic replay consume) và `auth_persistence_schema_state` (marker 12/1 do runner ghi sau postflight).
+- Không lưu OTP plaintext, raw OAuth state/code/token/verifier hoặc secret trong DB. HMAC key/version nằm ngoài DB.
+- Transaction/lock phải ngắn, lock order cố định; không chờ SMTP hoặc chạy scrypt trong row lock. MySQL DDL implicit commit nên partial run là STOP-and-inspect, không tự rollback/rerun.
+
+### Audit và giới hạn phân tán
+
+`auth-lock.ts`, OTP store, rate-limit Map và OAuth replay consume của Giai đoạn 1 đều chỉ bảo vệ một process; restart/multi-instance chưa được chứng minh. Password reset có transaction lock user nhưng stale password update giữa instance vẫn cần conditional update/credential version ở Giai đoạn 2B. `TRUSTED_PROXY` vẫn opt-in; chưa xác minh topology production nên không thay cấu hình.
+
+### Kiểm thử/điều kiện tiếp theo
+
+Bằng chứng Phase 1 giữ nguyên: test mới **7/7** nằm trong tổng **68/68 PASS**, TypeScript PASS, `git diff --check` PASS; MySQL OAuth **8 SKIPPED**, SMTP/provider/browser thật và multi-instance NOT RUN, lint thiếu script, build bị chặn bởi Google Fonts. Phase 2A chỉ kiểm tra tài liệu/SQL; chưa tuyên bố QA DB hay distributed PASS.
+
+Phase 2B chỉ bắt đầu sau khi có MySQL QA cô lập, runner/checksum/backup guard, quyết định ngưỡng rate limit và email verification, cùng kế hoạch test hai process độc lập. Không triển khai session registry/revoke/unlink (Phase 3).
+
+## 14. Authentication — Giai đoạn 2B QA implementation — 03/12/2026
+
+Chủ dự án đã phê duyệt triển khai Giai đoạn 2B **chỉ trên MySQL QA cô lập**. Không được kết nối port 3306/MySQL80 hiện tại, không dùng credential production, không cài phần mềm, không deploy/commit.
+
+### Thay đổi trong phạm vi
+
+- `sql/planned/012_auth_persistence.sql` đã chuyển revision 2, marker `12/2`: tách `otp_expires_at`/`session_expires_at`, giới hạn 3 lần gửi và 5 lần sai, active-session UNIQUE theo email normalize, delivery/generation chống stale SMTP, rate-limit `key_version` và OAuth state persistent.
+- `scripts/migrate-auth-012.cjs` là runner QA-only; refuse port 3306, host ngoài loopback, DB không allowlist, thiếu datadir/backup receipt/maintenance guard hoặc partial schema. Không tự tạo DB và không load `.env.local`.
+- `src/lib/auth-persistence.ts` triển khai nhánh persistent OTP, MySQL fixed-window buckets, email verification khi tạo account, OAuth state consume và bounded rate cleanup.
+- Register send/verify/resend, login/f forgot/reset/change-password và OAuth callback có nhánh persistent khi `AUTH_PERSISTENCE=mysql`; mặc định `disabled` để schema cũ không bị truy cập nhầm.
+- `src/lib/mail.ts` có kết quả `sent/failed/unknown`; OAuth callback kiểm tra signed cookie/provider/session binding trước consume.
+- `.env.example` chỉ thêm tên biến/placeholder QA, không chứa credential.
+
+### Kiểm thử hiện tại
+
+- TypeScript: **PASS**.
+- Auth/OAuth/security regression + test SQL/runner mới: **73/73 PASS** với persistent mode tắt và fixture/mock.
+- Runner `--check` không có QA guard: **FAIL CLOSED** (`AUTH_QA_ONLY_REQUIRED`), đúng kỳ vọng.
+- Runner port 3306: **FAIL CLOSED** (`QA_PORT_REJECTED`).
+- MySQL QA: **CHƯA CHẠY**; MySQL client/Docker không có trong PATH, chỉ phát hiện Windows service MySQL80 và port 3306 đang mở. Không kết nối service này.
+
+### Điều kiện còn thiếu
+
+- MySQL QA instance riêng port/datadir khác 3306, `AUTH_QA_ROOT`, base schema fixture, backup receipt và user QA.
+- Kiểm thử hai process độc lập, concurrent OTP/rate-limit/OAuth, SMTP timeout/restart và partial DDL.
+- Chỉ sau khi QA postflight PASS mới bật `AUTH_PERSISTENCE=mysql` trong môi trường QA. Session registry/device revoke/unlink vẫn để Phase 3.
+
+## 15. Authentication — Giai đoạn 2B QA revision 2 đã kiểm chứng — 03/12/2026
+
+Mục 14 là trạng thái trước khi có QA instance. Cập nhật này ghi nhận kết quả thực tế sau khi triển khai cô lập; **không kết nối MySQL80/3306, không sửa DB website, không commit/push/deploy và không chạy cleanup worker**.
+
+- `sql/planned/012_auth_persistence.sql` revision 2, marker contract `12/2`; thêm `otp_issued_at` để invariant TTL đúng khi resend và giữ tách biệt `otp_expires_at`/`session_expires_at`.
+- `scripts/migrate-auth-012.cjs` đã `--check` và `--apply` một lần trên MySQL QA tạm cổng 3328, datadir riêng, DB tên allowlist `auth_qa_*`. Guard đã kiểm host loopback, port, datadir, checksum SQL, backup receipt, maintenance và schema sạch; postflight đạt 4 bảng Auth mới, 1 FK, marker/history `12/2` và `1/1`.
+- `src/lib/auth-persistence.ts` triển khai OTP HMAC CSPRNG/key version, session lifecycle, fixed-window rate limit lock order + bounded deadlock retry, OAuth state consume nguyên tử, tạo user/cấp IP/email verification cùng transaction, terminal clear payload và cleanup bounded chưa kích hoạt.
+- Route persistent bổ sung rate limit độc lập OAuth initiate/callback 30/IP/15 phút và reset-account 10/15 phút; `AUTH_PERSISTENCE` mặc định vẫn `disabled`.
+
+### Kiểm thử Phase 2B
+
+| Kiểm tra | Kết quả |
+|---|---|
+| TypeScript | PASS (`tsc --noEmit --incremental false`) |
+| Auth/OAuth/security + SQL/runner regression | **74/74 PASS** |
+| MySQL QA revision 2 | **5/5 PASS**: marker/schema, UNIQUE đăng ký đồng thời, rate-limit hai process, OAuth consume hai process, OTP create/resend/verify và clear payload |
+| Runner safety | Fail-closed đúng khi thiếu `AUTH_QA_ONLY` hoặc port 3306; không tạo DB, không load `.env` |
+| Production build | **BLOCKED bởi DNS/network môi trường** khi Next 16 tải 4 Google Fonts; không phải lỗi TypeScript/logic. Không đổi font/dependency |
+
+### Giới hạn và điểm dừng
+
+- Chưa kiểm SMTP/provider thật, restart/fault SMTP, browser runtime khi bật persistent mode hoặc benchmark nhiều instance ngoài test hai process.
+- Migration 012 chỉ áp dụng trên QA cô lập; DB website/Production chưa thay đổi và chưa được phép bật `AUTH_PERSISTENCE=mysql`.
+- Session registry, device revoke và unlink OAuth vẫn để Phase 3; không triển khai trong đợt này.
+
+## 16. Authentication — Final Acceptance Phase 2B — 03/12/2026
+
+### Kết quả xác minh cuối
+
+- **74/74 PASS** regression/unit/static bằng mock hoặc fixture VM; không tính MySQL.
+- **15/15 PASS** Auth persistence trên MySQL QA revision 2: schema/marker, OTP lifecycle, UNIQUE/rate-limit/fixed-window, OAuth consume và 9 bài distributed child-process gồm OTP restart/race/expiry/cleanup/SMTP fixture và password CAS/reset race.
+- **8/8 PASS** `tests/oauth.mysql.test.cjs`, trước đây từng SKIPPED; nay chạy trên QA cô lập.
+- Tổng không trùng: **97/97 PASS**.
+
+### Bằng chứng QA/migration
+
+- SQL revision 2, SHA-256: `9b669da287d9db46a1f04ad8ebbac8471c9b5edf92eb6ae9e4ecc186c7666579`.
+- QA MySQL **8.0.46**, port 3328/datadir tạm; 32 bảng tổng cộng, 4 bảng Auth, 1 FK Auth, 14 CHECK, 10 index thực tế; marker `12/2`, history 012 đúng 1 dòng.
+- Backup/receipt QA đối chiếu checksum và restore clone PASS trước apply; chỉ dùng fixture tổng hợp.
+- Negative runner: partial/already-applied, checksum/receipt sai, thiếu QA guard và port website đều bị từ chối; không truy cập 3306/Production.
+
+### Các điểm đã khắc phục
+
+- Thêm `otp_issued_at` và sửa placeholder/TTL resend.
+- Bổ sung rate limit OAuth initiate/callback và reset-account.
+- Thêm compare-and-swap cho `setPasswordHash` để ngăn lost update đa tiến trình.
+- Google chỉ đánh dấu verified cho Gmail hoặc Workspace `hd` khớp domain; third-party không có `hd` giữ chưa verified.
+- Bổ sung test SMTP generation-safe và cleanup bounded; chưa bật worker cleanup.
+
+### Giới hạn còn lại
+
+- SMTP/provider thật, restart mạng thật, browser runtime với persistent backend và benchmark nhiều instance chưa chạy.
+- Build BLOCKED do Next/font không tải được `DM Serif Display`, `Inter`, `JetBrains Mono`, `Playfair Display` từ Google Fonts; tất cả import ở `src/app/layout.tsx`. Lint NOT RUN vì `package.json` không có script `lint`.
+- `AUTH_PERSISTENCE` vẫn mặc định `disabled`; chưa áp dụng migration lên DB website, chưa deploy/commit. Session Registry/device revoke/unlink vẫn là Phase 3.
+
+SQL cuối cùng: [`sql/planned/012_auth_persistence.sql`](sql/planned/012_auth_persistence.sql). Không chạy trực tiếp; chỉ runner QA đã duyệt.
+
+## 17. Authentication — Phase 3 Account & Session Security QA — 03/12/2026
+
+Chủ dự án đã phê duyệt Phase 3 trong phạm vi code, migration nháp và MySQL QA cô lập. Không truy cập MySQL80/3306, DB website/Production; không commit, deploy hoặc bật persistent backend trên môi trường thật.
+
+### Đã triển khai
+
+- `src/lib/session-registry.ts`: registry digest phiên, CSPRNG `sid`, validate/revoke owner-scoped, revoke all/others, throttled last-active, re-auth grant một lần và cleanup bounded.
+- `src/lib/auth.ts`: JWT có `sid`; khi `AUTH_SESSION_REGISTRY=mysql`, mọi request kiểm tra registry; create/logout fail closed phù hợp và legacy JWT không bypass.
+- `src/lib/users.ts`, `src/lib/password-reset.ts`, `src/lib/admin-stats.ts`: revoke session trong đổi/reset password và khóa tài khoản; unlink OAuth transaction có lock user và bảo vệ phương thức cuối.
+- OAuth state/callback hỗ trợ purpose `reauth`; OAuth-only set password/unlink dùng grant bind session; Account Security có email verification, session/device, revoke và activity.
+- `sql/planned/013_auth_session_security.sql` và `scripts/migrate-auth-013.cjs` là QA-only additive migration/runner; `.env.example` chỉ ghi tên biến.
+
+### Kiểm thử
+
+| Hạng mục | Kết quả |
+|---|---|
+| TypeScript | PASS |
+| Auth/OAuth/security regression | **74/74 PASS** |
+| Session Registry MySQL QA | **5/5 PASS** (gồm 1 test Node process độc lập) |
+| Migration SQL/runner static guard | **2/2 PASS** |
+| Migration 013 clone | `--check` PASS; apply/postflight PASS; 3 bảng, 3 FK, 5 CHECK, marker/history 13/1 |
+| Backup/restore clone | PASS từ dump QA synthetic; không có dữ liệu người dùng (users = 0 sau clone) |
+| Build | BLOCKED bởi môi trường không tải được Google Fonts trong `src/app/layout.tsx` |
+| Lint | NOT RUN — package chưa có script `lint` |
+
+### Giới hạn / chưa chạy
+
+- Migration 013 chưa áp dụng DB website; `AUTH_SESSION_REGISTRY` vẫn mặc định disabled. Chưa kiểm OAuth provider/SMTP thật, browser runtime khi bật registry, benchmark nhiều instance ngoài test QA, hoặc account deletion production.
+- Activity retention cleanup chỉ có helper bounded; chưa bật worker.
+- TOTP/2FA, passkeys, email-change workflow và fraud detection không thuộc Phase 3.
+
+Tài liệu chi tiết: [`docs/auth/AUTH_PHASE3_DESIGN.md`](docs/auth/AUTH_PHASE3_DESIGN.md). Điểm dừng: chờ nghiệm thu riêng trước migration/activation thật.
+
+## 18. Authentication — Phase 4 UI/UX validation & functional QA — 03/12/2026
+
+Phạm vi Phase 4 được giữ ở kiểm thử và nghiệm thu giao diện Authentication hiện có; không redesign, không đổi logo/font/màu/design system, không commit/push/deploy và không truy cập MySQL80/3306 hoặc Production. Không có file mã nguồn giao diện nào được sửa trong đợt này.
+
+### Môi trường kiểm thử
+
+- Browser chạy bản sao cô lập `.phase4-browser` tại localhost:3101, trỏ MySQL QA riêng port 3328/datadir tạm, DB `auth_qa_phase3_20261203` và `AUTH_PERSISTENCE=mysql`, `AUTH_SESSION_REGISTRY=mysql`.
+- Chỉ dùng tài khoản/secret tổng hợp QA; không in credential, OTP, token hoặc dữ liệu thật. Tiến trình QA và thư mục tạm phải dừng/xóa sau kiểm thử.
+- Screenshot thực tế đã chụp trên browser cho Login dark/light, Register, Forgot Password, Account Security và Home sau logout; không dùng ảnh sinh thay thế.
+
+### Kết quả browser
+
+- PASS: Login email/password của Member QA, redirect trực tiếp tới `/account/security`, logout về Home, Guest guard, form Register/Forgot Password, password fields, disabled OAuth controls khi provider chưa cấu hình, session hiện tại và Security Activity.
+- PASS: Light/Dark toggle trên các trang Auth/Account, không tràn ngang ở viewport thực tế 1280×720, console browser không có error/warning và không thấy hydration error.
+- PASS: Account Security hiển thị trạng thái email chưa xác minh, đổi mật khẩu, provider linking disabled, session list và các nút revoke theo design system hiện tại.
+- Ghi nhận: truy cập Guest trực tiếp `/account/security` hiện redirect về `/login?next=/account` do `src/app/(light)/account/layout.tsx` guard ở layout; login trực tiếp với `next=/account/security` vẫn giữ đúng đích. Đây là giới hạn UX cần cân nhắc sửa riêng, chưa thay đổi code trong Phase 4.
+
+### Kiểm thử hồi quy
+
+| Nhóm | Kết quả |
+|---|---|
+| Auth/OAuth/security regression, static/runner guards | **74/74 PASS** |
+| MySQL QA persistence + OAuth + Session Registry + guard | **30/30 PASS** (không tính lại các test trùng) |
+| TypeScript | **PASS** (`tsc --noEmit --incremental false`) |
+| Browser console | **PASS**, không có error/warning ghi nhận |
+| Production build | **BLOCKED** bởi không tải được 4 Google Fonts từ môi trường mạng; không phải lỗi source đã xác minh |
+
+### Chưa thể xác minh / blocker
+
+- SMTP thật nên chưa gửi/xác minh OTP, resend cooldown thực tế, forgot/reset email hoặc email verification end-to-end.
+- Google/Facebook provider thật chưa cấu hình; chỉ kiểm tra disabled state và mock/fixture OAuth. Linking/unlinking với nhà cung cấp thật chưa chạy.
+- CUA hiện không cung cấp viewport override; chưa có bằng chứng browser thật ở đúng 360/390/768/1024/1440/1920px. Không tuyên bố PASS cho các kích thước này.
+- Lint chưa chạy vì `package.json` không có script `lint`.
+
+Điểm dừng Phase 4: không triển khai Phase 5. Đề xuất Phase 5 chỉ gồm self-host fonts/production build, SMTP thật, cấu hình Google/Meta OAuth, browser matrix bằng viewport cố định và kiểm thử staging trước khi production.
+
+## 19. Authentication — Phase 5A Technical Readiness — 03/12/2026
+
+Phase 5A đã hoàn tất trong phạm vi được phê duyệt: self-host bốn font hiện có, sửa guest redirect và lập kế hoạch tích hợp thật. Không migration DB website, không bật persistent backend thật, không deploy, commit hoặc push.
+
+- Font WOFF2 chính thức nằm tại `public/fonts/`; `src/app/fonts.css` giữ mapping Inter, Playfair Display, JetBrains Mono và DM Serif Display. OFL-1.1 được lưu cùng asset; DM Serif Display không có subset Vietnamese nên vẫn có fallback hệ thống.
+- `src/app/layout.tsx` không còn phụ thuộc `next/font/google`; production build Next 16.4.5/Turbopack **PASS**, route compilation hoàn tất và không còn lỗi tải Google Fonts.
+- `src/app/(light)/account/layout.tsx` không còn làm mất đường dẫn return của Guest. Page guard tiếp tục kiểm tra server-side; `/account/security` chuyển đúng về `/login?next=/account/security`. Regression mới tại `tests/account-guest-redirect.test.cjs`.
+- TypeScript **PASS**; static/auth regression **77/77 PASS**; MySQL QA cô lập port 3328 **30/30 PASS** (15 persistence, 8 OAuth, 5 Session Registry, 2 guard). Không truy cập 3306/MySQL80/DB website.
+- Browser CUA xác minh Guest redirect và giao diện Login dark ở bản sao QA; CUA không override viewport, workspace không có Playwright/Puppeteer nên ma trận cố định 360/390/768/1024/1440/1920 chưa kiểm chứng. Không redesign giao diện.
+- SMTP, Google OAuth, Meta OAuth thật chưa cấu hình/chạy; hướng dẫn biến môi trường, callback, scopes, staging và migration production được ghi tại [`docs/auth/AUTH_PHASE5A_READINESS.md`](docs/auth/AUTH_PHASE5A_READINESS.md). `SMTP_SECURE` không phải biến source hỗ trợ; TLS được suy ra từ port.
+- Lint **NOT RUN** vì `package.json` không có ESLint/config/script và không được phép cài dependency. Migration 012/013 chưa áp dụng DB website; `AUTH_PERSISTENCE`/`AUTH_SESSION_REGISTRY` chưa bật trên môi trường thật.
+
+Temporary QA app/MySQL và bản sao browser được dừng/xóa sau kiểm thử; không có secret, token, OTP hoặc dữ liệu production trong tài liệu.
+
+### Phase 5B — Google OAuth live QA checkpoint — 03/12/2026
+
+- Diagnostic callback đã đi qua `profile_validated`, `oauth_login_resolved`, `session_created` và `callback_redirect` trong một flow QA; correlation ID chỉ dùng đối chiếu log, không ghi credential.
+- QA đã bổ sung migration 005 bằng `scripts/migrate-cyber-ips.mjs` trên `127.0.0.1:3328`, database `auth_qa_phase3_20261203`: hai bảng IP, 2/2 mapping, counter 2, marker 005 đúng một dòng; marker 012 `12/2` và 013 `13/1` giữ nguyên. Không chạm DB website/3306/Production.
+- Postflight read-only sau lần người dùng báo đăng nhập chưa đủ bằng chứng PASS cuối: registry hiện không có session active `google`, activity gần nhất không có detail `google`, identity Google hiện có `email_verified_at` NULL và chỉ còn registry session password đã revoke. Có khả năng trình duyệt đang dùng session cũ hoặc Next process không dùng persistent env tại thời điểm kiểm tra.
+- Đã thêm schema dependency checklist (base → 005 → 012 → 013) và diagnostic table-name an toàn. Cần một lần restart sạch với đúng env QA và một flow Google duy nhất trước khi đánh dấu Phase 5B OAuth PASS.
+- Runtime verification phát hiện tiến trình từng phục vụ `localhost:3000` (PID 8784) thực tế mở nhiều connection tới `127.0.0.1:3306`; đây là nguyên nhân không nhất quán giữa browser/log/QA Registry. Tiến trình sai target đã được dừng, không thao tác database 3306. Launcher mới [`scripts/start-auth-qa.ps1`](scripts/start-auth-qa.ps1) bắt buộc xác minh `@@port`, `@@datadir`, `DATABASE()` và marker Base/005/012/013 trước khi hỏi credential hoặc khởi động Next.
+
+#### Phase 5B postflight — Google re-authentication và Password Initialization — 03/12/2026
+
+- Browser QA thật đã hoàn tất Google re-authentication với `purpose=password_initialize`; callback đi qua `flow_read`, `flow_consume`, `token_exchange_start` và `profile_validated` trong runtime `PERSISTENCE_ENABLED_REGISTRY_ENABLED`. Không ghi token, code, cookie hoặc secret vào checkpoint.
+- Read-only QA postflight xác nhận marker 012=`12/2`, 013=`13/1`, database runtime ở port 3328; tài khoản mục tiêu có password hash, role `member`, `email_verified_at` khác NULL, đúng một Google identity và đúng một virtual IP. Tổng user/identity/IP cũng không có bản ghi trùng theo khóa tương ứng.
+- Session Registry: tài khoản mục tiêu có 1 session `password` đang active; session Google cũ không còn active và đã bị revoke. Grant `password_initialize` vừa dùng có `used_at`; điều kiện consume một lần được bảo vệ bằng `used_at IS NULL` và regression test single-use đạt. QA vẫn còn một grant `password_initialize` chưa dùng từ một flow trước đó; không tự dọn hoặc ghi đè dữ liệu.
+- Activity ghi nhận `password.change` và lần đăng nhập password. Hành động đăng nhập email/password hiện ghi `security.login_succeeded` với `detail=NULL` theo source; re-auth callback chưa ghi event riêng. Đây là giới hạn quan sát, không dùng để suy diễn thêm một flow.
+- Google identity vẫn thuộc đúng user; route OAuth và regression suite vẫn cho phép Google flow sau khi tài khoản đã có password. Live Google login lại sau password chưa chạy thêm trong postflight này để tránh tạo session/flow QA ngoài yêu cầu.
+- Kết quả kiểm tra: read-only schema/identity/session/IP PASS; OAuth + session-security regression **27/27 PASS**. Không truy cập 3306/DB chính, không migration, cleanup, deploy hoặc commit.
+
+### Phase 5B — Checkpoint chuyển sang Real SMTP & Registration Email Verification — 03/12/2026
+
+- Tạm dừng các kiểm thử nâng cao Google OAuth, session management, linking/unlinking và multi-tab sau checkpoint Google re-authentication/password initialization ở trên; không xóa dữ liệu QA và không thay đổi credential Google.
+- Đã rà soát luồng đăng ký/OTP: persistent flow lưu digest/HMAC thay vì OTP rõ, TTL OTP 5 phút, resend cooldown 60 giây, tối đa 5 lần nhập sai, single-use; resend/verify khóa bản ghi trong transaction và hoàn tất xác minh sẽ tạo user Member, `email_verified_at` và virtual IP. Template OTP giữ branding TheLiems.
+- `src/lib/mail.ts` hỗ trợ SMTP qua `SMTP_HOST`, `SMTP_PORT` (mặc định 587; port 465 dùng TLS), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`/`MAIL_FROM`; log lỗi không ghi địa chỉ, OTP, token hay secret. SMTP thật chưa gửi vì chưa có mailbox/app password do chủ dự án nhập trực tiếp.
+- `scripts/start-auth-qa.ps1` có tùy chọn `-ConfigureSmtp`: mặc định tắt và đặt sentinel không nhạy cảm để chặn SMTP từ `.env.local`; khi bật, chỉ nhận Gmail `smtp.gmail.com:587`, địa chỉ mailbox và App Password qua prompt SecureString, không in hoặc lưu credential. Guard DB 3328, `@@port`, `@@datadir`, `DATABASE()` và marker 005/012/013 vẫn giữ nguyên; Google OAuth prompts không đổi.
+- Đã xử lý lỗi Windows PowerShell 5.1 tại thông báo trạng thái launcher: output cuối dùng ASCII và file được lưu UTF-8 BOM. Harness thực thi trên QA clone đã PASS cả nhánh SMTP bật (endpoint/user/password/from được truyền; chỉ báo cờ) và nhánh tắt (sentinel chặn fallback `.env.local`), không khởi động Next hoặc ghi DB.
+- Kiểm thử launcher/OTP fixture: **15/15 PASS**; launcher TCP/guard test **2/2 PASS**; PowerShell syntax **PASS**; các test MySQL persistence không chạy vì chưa bật cờ QA trong phiên này. TypeScript hiện **BLOCKED** bởi lỗi có sẵn tại `src/app/api/auth/[provider]/start/route.ts:52` (`string | null` truyền vào hàm yêu cầu `string`), không phát sinh từ thay đổi SMTP.
+- Bước tiếp theo cần chủ dự án: chuẩn bị Gmail QA có 2FA và App Password, chạy launcher với `-ConfigureSmtp`, nhập credential trực tiếp vào prompt, dùng mailbox đó đăng ký trên trình duyệt và nhập OTP nhận được. Sau đó kiểm tra inbox/spam, resend cooldown, expiry, wrong-attempt lock, retry khi SMTP lỗi và trạng thái tài khoản trước/sau xác minh. Không sử dụng DB 3306/Production.
+
+#### Phase 5B postflight — Real SMTP & Registration Email Verification — 03/12/2026
+
+- QA Launcher đã chạy `SMTP_VERIFY=PASS CODE=OK`, `QA_PREFLIGHT=PASS`, DB `auth_qa_phase3_20261203` trên port `3328`, `AUTH_PERSISTENCE=mysql`, `AUTH_SESSION_REGISTRY=mysql`; runtime Next.js được đối chiếu bằng PID và socket, chỉ có kết nối DB tới `127.0.0.1:3328`, không có 3306.
+- Browser đã nhận OTP thật qua Gmail SMTP và hoàn tất đăng ký. Read-only postflight cho tài khoản mới nhất: `role=member`, `is_active=1`, `email_verified_at` khác NULL, password hash hiện diện, đúng một virtual IP hợp lệ trong dải allocator, session OTP active và `security.login_succeeded` với detail `otp`.
+- Registration session mới nhất ở trạng thái `consumed`, `delivery_status=sent`, `consumed_at` có giá trị; `active_email`, `password_hash`, `otp_digest` và `otp_salt` đều đã được xóa. Schema không có cột OTP plaintext; users và virtual IP hiện không trùng theo các khóa kiểm tra.
+- MySQL QA persistence/distributed regression **17/17 PASS**: OTP restart, sai mã, hết hạn, resend cooldown/rotation, OTP cũ mất hiệu lực, đúng 5 lần sai, concurrent verification, cleanup payload, SMTP failure/generation safety, UNIQUE email, rate limit và OAuth consume atomic. Trong postflight đã sửa lỗi nhỏ khiến lần sai thứ 5 terminalize nhưng không tăng `verify_attempts`; hiện giá trị cuối là 5. Auth/OAuth/OTP/SMTP/launcher regression tổng hợp **44/44 PASS**; TypeScript **PASS**.
+- Không gửi hàng loạt email, không truy cập DB chính/3306, không chạy migration/deploy. SMTP thật đã được xác minh qua một mailbox QA duy nhất; template TheLiems và giao diện giữ nguyên.
+
+#### Phase 5B — Forgot Password postflight — 03/12/2026 — PARTIAL
+
+- `npm run build` **PASS**, TypeScript **PASS**; Auth/OAuth/OTP/SMTP/Session fixture regression **55/55 PASS**, MySQL persistence/distributed **17/17 PASS**, Session Registry MySQL/distributed **5/5 PASS**. Các test bao phủ enumeration response, rate limit, token replay/expiry, concurrent reset, SMTP failure và rollback.
+- Read-only QA schema/port vẫn đúng `auth_qa_phase3_20261203`/`3328`. Tuy nhiên bằng chứng runtime của lần Forgot Password vừa báo chưa khớp: `password_reset_tokens` hiện chỉ có token cũ đã hết hạn và chưa dùng; không có token reset đã consume trong 2 giờ gần nhất, không có session revoke reason `password_reset`, và activity gần đây không có event reset.
+- Đã xác định root cause của bằng chứng lệch: PID Next.js `23792` trên port 3000 đang có nhiều socket tới `127.0.0.1:3306`; log cùng runtime ghi `PERSISTENCE_DISABLED_REGISTRY_DISABLED`. `.env.local` chứa `DB_PORT=3306`, `DB_NAME=personal_site`, nên reset URL có thể vẫn là `http://localhost:3000` nhưng request chạy vào DB chính/stale runtime, không phải QA.
+- Đã bổ sung `security.password_reset` sau transaction commit, correlation diagnostic an toàn (`consume_start`, `transaction_commit`, `activity`) và kiểm tra `affectedRows` cho password/token update trong `src/lib/password-reset.ts`; `logActivity` trả boolean để diagnostic phân biệt ghi log thành công/thất bại. MySQL persistence/distributed sau thay đổi **17/17 PASS**, TypeScript/build và auth regression PASS.
+- Vì runtime browser thực tế đang trỏ 3306 và không được phép truy cập DB chính, chưa đánh dấu Forgot Password browser flow là PASS cuối. Cần dừng tiến trình sai target và khởi động duy nhất bằng QA Launcher đã guard `3328` trước khi kiểm thử lại.
+- Các hạng mục Facebook OAuth, multi-device management, Linking/Unlinking và OAuth multi-tab tiếp tục **PAUSED/NOT VERIFIED** theo quyết định của chủ dự án; không suy diễn PASS từ fixture.
+
+#### Runtime isolation incident — QA/production port collision — 03/12/2026
+
+- Lỗi tái diễn vì một terminal của Antigravity IDE đã chạy `npm run dev` ngoài launcher: chuỗi read-only được xác minh là `powershell.exe` → `npm run dev` (PID 24196) → `cmd /c next dev` (PID 6892) → Next child (PID 23792). Tiến trình này đọc `.env.local`, phục vụ port `3000` và kết nối `127.0.0.1:3306`; launcher cũ cũng dùng npm shim nên Ctrl+C có thể để lại child. Đây là nguyên nhân cụ thể, không chỉ suy đoán.
+- QA launcher nay bắt buộc port ứng dụng `3102`, `APP_URL=http://localhost:3102`, `APP_ENV=qa`, DB `127.0.0.1:3328` và database `auth_qa_*`; gọi Next CLI trực tiếp từ project root thay vì qua npm shim. Website chính vẫn giữ `npm run dev`/port `3000`.
+- `src/lib/db.ts` fail-closed trước khi tạo pool nếu `APP_ENV=qa` nhưng host/port/database không đúng allowlist; có thêm identity check nội bộ `verifyQaDatabaseIdentity()`, không có public endpoint.
+- Các OAuth/Forgot Password lần trước chạy trên PID sai target phải coi là **chưa thể quy về QA**; có khả năng đã tác động DB ứng dụng chính, nhưng chưa thực hiện truy vấn hay thay đổi dữ liệu DB chính trong đợt điều tra này.
+- Google OAuth callback QA cần cập nhật thành `http://localhost:3102/api/auth/google/callback` trước khi dùng launcher mới. Chưa yêu cầu chạy lại Forgot Password cho đến khi runtime mới được xác minh.
+- Kiểm tra lifecycle: `npm run build` hoàn tất với exit 0 nhưng PID `23792` và các socket `127.0.0.1:3306` vẫn nguyên; build chỉ tạo output `.next`, không dừng/khởi động lại dev server và không sửa được môi trường runtime.
+
+#### Runtime isolation follow-up — Next dev lock/cache and cookies — 03/12/2026
+
+- Next.js 16.4.5 dùng dev lock/cache trong `distDir`; launcher QA nay đặt `distDir=.next-qa` khi `APP_ENV=qa`, còn website chính giữ `.next`. `tsconfig.json` và `.gitignore` đã bao phủ thư mục QA riêng.
+- Cookie xác thực được namespace theo runtime: website chính giữ `session`, `oauth_flow`, `auth_reauth_grant`; QA dùng `session_qa`, `oauth_flow_qa`, `auth_reauth_grant_qa`. Điều này ngăn session/OAuth flow của hai server localhost dùng chung cookie.
+- `next.config.mjs` được kiểm tra trực tiếp: QA trả `.next-qa`, môi trường chính trả `.next`. Không cần đổi UI hay database.
+- QA runtime chưa được khởi động lại sau thay đổi vì cần credential; Forgot Password browser flow vẫn chưa được nghiệm thu lại.
+- Kiểm chứng thực tế không credential: Next 16.4.5 QA khởi động Ready trên `3102` đồng thời listener website chính vẫn ở `3000`; `.next-qa` được tạo riêng. Đã dừng duy nhất PID QA tạm do kiểm thử, không dừng PID website chính. Regression isolation **6/6 PASS**, TypeScript/build **PASS**.
+
+#### Phase 5B checkpoint — Forgot Password QA postflight — 03/12/2026 — PASS
+
+- Runtime được đối chiếu qua process chain launcher `start-auth-qa.ps1 -ConfigureSmtp`, listener `3102`, `.next-qa` và các socket của PID QA chỉ tới `127.0.0.1:3328`. Schema/history QA có marker 005, 012/2 và 013/1. Không truy cập 3306.
+- Correlation ID flow mới nhất: `41b6c6ef-7213-4bb5-af69-cf44ec82730b`. Log an toàn ghi `consume_start`, `transaction_commit OK_REVOKED_2` và `activity RECORDED`.
+- Read-only QA xác nhận reset token mới nhất `CONSUMED`, không còn token reset đang active; password hash hiện diện; tài khoản vẫn `member`, active, email verified, đúng một identity và một virtual IP hợp lệ/duy nhất.
+- Hai session Google cũ bị revoke với reason `password_reset`; session mới `auth_method=password` đang active. Activity có `security.password_reset` và `security.login_succeeded`. Browser đã xác nhận mật khẩu cũ bị từ chối và mật khẩu mới đăng nhập được; không thử replay bằng token thật.
+- Cookie namespace QA (`session_qa`, `oauth_flow_qa`, `auth_reauth_grant_qa`) tách khỏi website chính; regression isolation và auth regression **65/65 PASS**, TypeScript/build **PASS**.
+- SMTP delivery/verify đã PASS trong cùng QA run theo launcher và browser evidence. Không gửi thêm email trong postflight.
+- Security backlog trước Production: `qa_runner` trên QA hiện có quyền toàn server (`*.*` và nhiều quyền quản trị), cần hạ least privilege; sự cố runtime cũ từng kết nối 3306 vẫn được ghi nhận và các flow cũ không thể quy về QA. Facebook OAuth, multi-device, Linking/Unlinking và OAuth multi-tab tiếp tục **PAUSED/NOT VERIFIED**.

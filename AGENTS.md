@@ -78,3 +78,13 @@ Chọn kiểm tra theo phạm vi và mức rủi ro; không tạo test hình th�
 - Không ghi “đã sửa”, “DB đồng bộ”, “an toàn production” khi chưa có bằng chứng đủ phạm vi.
 - Giữ ID phát hiện trong `PROJECT_CONTEXT.md` khi có yêu cầu cập nhật; chỉ đánh dấu resolved sau thay đổi được giao và kiểm tra tương ứng. Không xóa lịch sử xác minh/giới hạn để làm báo cáo trông hoàn chỉnh hơn.
 - Lần tạo tài liệu ngày 06/11/2026 chỉ tạo hai file Markdown. Những lỗi đang mở chưa được sửa. Chờ yêu cầu riêng tiếp theo của chủ dự án.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

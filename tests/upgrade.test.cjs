@@ -16,7 +16,16 @@ function load(file, mocks = {}, env = {}, globals = {}) {
   const exports = {};
   const source = fs.readFileSync(path.join(root, file), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-  vm.runInNewContext(code, { exports, require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id), Buffer, URL, URLSearchParams, Response, Request, Uint8Array, TextEncoder, AbortSignal, FormData, console: { error() {} }, process: { env }, ...globals }, { filename: file });
+  const localRequire = id => {
+    if (Object.hasOwn(mocks, id)) return mocks[id];
+    if (id === '@/lib/activity') return { logActivity: async () => {} };
+    if (id === './runtime' || id === '@/lib/runtime') return { isQaRuntime: false, runtimeCookieName: name => name };
+    if (id === './session-registry' || id === '@/lib/session-registry') return { sessionRegistryEnabled: () => false, newSessionId: () => 'A'.repeat(43), createSessionRecord: async () => {}, validateSessionRecord: async () => true, revokeSession: async () => false, revokeAllSessionsOnConnection: async () => 0 };
+    if (id === './auth-persistence' || id === '@/lib/auth-persistence') return { authPersistenceEnabled: () => false, reservePersistentRateLimit: async () => ({ ok: true }) };
+    if (id === '@/lib/client-ip') return { resolveClientIp: () => 'unknown' };
+    return require(id);
+  };
+  vm.runInNewContext(code, { exports, require: localRequire, Buffer, URL, URLSearchParams, Response, Request, Uint8Array, TextEncoder, AbortSignal, FormData, console: { error() {} }, process: { env }, ...globals }, { filename: file });
   return exports;
 }
 const urls = load('src/lib/url.ts');
@@ -195,7 +204,7 @@ test('biểu đồ không bịa dữ liệu, có empty state và bảng dữ li�
 
 test('email/password vẫn tạo session và quay về đúng Cyber Lab sau đăng nhập', async () => {
   let sessions = 0;
-  const actions = load('src/app/(auth)/actions.ts', { 'next/headers': { headers: async () => new Headers() }, 'next/navigation': { redirect: target => { throw Error(`REDIRECT:${target}`); } }, '@/lib/auth': { createSession: async () => sessions++, getCurrentUser: async () => null }, '@/lib/password-reset': {}, '@/lib/password': { verifyPassword: async () => true }, '@/lib/ratelimit': { isBlocked: async () => false, clearAttempts: async () => {} }, '@/lib/url': urls, '@/lib/users': { findUserByEmail: async () => ({ ...user, passwordHash: 'synthetic' }), touchLogin: async () => {} } }, {}, { Headers });
+  const actions = load('src/app/(auth)/actions.ts', { 'next/headers': { headers: async () => new Headers() }, 'next/navigation': { redirect: target => { throw Error(`REDIRECT:${target}`); } }, '@/lib/auth': { createSession: async () => sessions++, getCurrentUser: async () => null }, '@/lib/auth-lock': { withAuthLock: async (_key, task) => task() }, '@/lib/password-reset': {}, '@/lib/password': { verifyPassword: async () => true }, '@/lib/ratelimit': { isBlocked: async () => false, clearAttempts: async () => {} }, '@/lib/client-ip': { resolveClientIp: () => 'unknown' }, '@/lib/url': urls, '@/lib/users': { findUserByEmail: async () => ({ ...user, passwordHash: 'synthetic' }), touchLogin: async () => {} } }, {}, { Headers });
   const form = new FormData(); form.set('email', user.email); form.set('password', 'synthetic-password'); form.set('next', '/cyber-lab/tools?page=2');
   await assert.rejects(actions.loginAction({}, form), /REDIRECT:\/cyber-lab\/tools\?page=2/);
   assert.equal(sessions, 1);

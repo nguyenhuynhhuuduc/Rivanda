@@ -12,6 +12,10 @@ function discoveryLoader(db, mocks = {}, globals = {}) {
     const code = ts.transpileModule(fs.readFileSync(absolute, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
     function localRequire(id) {
       if (Object.hasOwn(mocks, id)) return mocks[id];
+      if (id === 'next/navigation') return {
+        useRouter: () => ({ refresh() {}, push() {}, replace() {} }),
+        usePathname: () => '/',
+      };
       if (id.endsWith('.module.css')) return { __esModule:true, default: new Proxy({}, {get:(_,key)=>String(key)}) };
       if (id === 'react') return { ...require('react'), cache: fn => fn };
       if (id.startsWith('@/') || id.startsWith('.')) {
@@ -25,7 +29,16 @@ function discoveryLoader(db, mocks = {}, globals = {}) {
       return require(id);
     }
     vm.runInNewContext(code, { exports, require: localRequire, Buffer, File, FormData, Uint8Array, URL, URLSearchParams, Response, Request,
-      process: { cwd: () => root, env: { UPLOAD_DIR: process.env.DISCOVERY_QA_UPLOAD_DIR || path.join(process.env.DISCOVERY_QA_ROOT || require('node:os').tmpdir(), 'discovery-test-uploads'), SESSION_SECRET: 'synthetic-discovery-cursor-secret-for-tests-only' } }, console: { error() {} }, ...globals }, { filename: file });
+      process: { cwd: () => root, env: {
+        UPLOAD_DIR: process.env.DISCOVERY_QA_UPLOAD_DIR || path.join(process.env.DISCOVERY_QA_ROOT || require('node:os').tmpdir(), 'discovery-test-uploads'),
+        SESSION_SECRET: 'synthetic-discovery-cursor-secret-for-tests-only',
+        AUTH_PERSISTENCE: process.env.AUTH_PERSISTENCE || 'disabled',
+        AUTH_SESSION_REGISTRY: process.env.AUTH_SESSION_REGISTRY || 'disabled',
+        AUTH_OTP_HMAC_SECRET: process.env.AUTH_OTP_HMAC_SECRET || 'synthetic-otp-hmac-secret-for-qa-only-32chars',
+        AUTH_OTP_KEY_VERSION: process.env.AUTH_OTP_KEY_VERSION || '1',
+        AUTH_RATE_LIMIT_HMAC_SECRET: process.env.AUTH_RATE_LIMIT_HMAC_SECRET || 'synthetic-rate-hmac-secret-for-qa-only-32chars',
+        AUTH_RATE_LIMIT_HMAC_KEY_VERSION: process.env.AUTH_RATE_LIMIT_HMAC_KEY_VERSION || '1',
+      } }, console: { error() {} }, ...globals }, { filename: file });
     return exports;
   }
   return load;

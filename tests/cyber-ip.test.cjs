@@ -78,6 +78,8 @@ test('đăng ký email/OAuth rollback toàn bộ nếu không cấp được IP;
     const users = load('src/lib/users.ts', {
       './db': { pool: { execute: async () => [[]], getConnection: async () => connection } },
       './cyber-ip': { allocateVirtualIp: async c => { assert.equal(c, connection); events.push('ip'); if (fail) throw Error('NO_IP'); return '10.10.1.10'; } },
+      './auth-persistence': { authPersistenceEnabled: () => false },
+      './session-registry': { sessionRegistryEnabled: () => false, revokeAllSessionsOnConnection: async () => 0 },
     });
     const result = oauth ? users.loginWithOAuth('facebook', { id: 'id', email: row.email, firstName: 'QA', lastName: '', avatarUrl: null }) : users.createUser({ email: row.email, passwordHash: 'hash', firstName: 'QA', lastName: '' });
     if (fail) { await assert.rejects(result, /NO_IP/); assert.equal(events.includes('commit'), false); assert.equal(events.at(-1), 'rollback'); }

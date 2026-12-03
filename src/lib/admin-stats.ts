@@ -1,5 +1,6 @@
 import type { RowDataPacket } from "mysql2";
 import { pool } from "./db";
+import { revokeAllSessionsOnConnection, sessionRegistryEnabled } from "./session-registry";
 import type { Role } from "./permissions";
 
 export type Stats = Record<
@@ -103,7 +104,13 @@ export async function listUsers(): Promise<AdminUserRow[]> {
 }
 
 export async function setUserActive(id: string, active: boolean): Promise<void> {
-  await pool.query("UPDATE users SET is_active = ? WHERE id = ?", [active ? 1 : 0, id]);
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.query("UPDATE users SET is_active = ? WHERE id = ?", [active ? 1 : 0, id]);
+    if (!active && sessionRegistryEnabled()) await revokeAllSessionsOnConnection(connection, id, "account_locked");
+    await connection.commit();
+  } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
 }
 
 export async function updateUserName(id: string, firstName: string, lastName: string): Promise<void> {

@@ -29,15 +29,24 @@ test('Blog actions: guest và migration thiếu bị chặn trước upload/ghi'
     assert.equal(a.state().saves, 0); assert.equal(a.state().uploads, 0);
   }
 });
-test('Blog actions: quyền sở hữu, publish giả, revision/intent/tags sai bị chặn trước file', async () => {
-  for (const [options, extra] of [[{ editable: false }, { id, revision: '1' }], [{}, { intent: 'publish' }], [{}, { intent: 'submit', topicId: '' }], [{}, { id, revision: 'bad' }], [{}, { intent: 'unknown' }], [{}, { tags: Array(9).fill('tag').map((t,i) => t+i).join(',') }]]) {
+const topicId = '60000000-0000-4000-8000-000000000001';
+test('Blog actions: quyền sở hữu, publish giả, thiếu chủ đề, revision/intent/tags sai bị chặn trước file', async () => {
+  for (const [options, extra] of [
+    [{ editable: false }, { id, revision: '1' }],
+    [{}, { intent: 'publish', topicId }],
+    [{}, { intent: 'submit', topicId: '' }],
+    [{ user: { ...actor, role: 'admin' } }, { intent: 'publish', topicId: '' }],
+    [{}, { id, revision: 'bad' }],
+    [{}, { intent: 'unknown' }],
+    [{}, { tags: Array(9).fill('tag').map((t, i) => t + i).join(',') }],
+  ]) {
     const a = actions(options), fd = form(extra); fd.set('cover', new File(['x'], 'fake.png', { type: 'image/png' }));
     await assert.rejects(a.saveBlogAction(fd), e => e.url?.includes('error=')); assert.equal(a.state().saves, 0); assert.equal(a.state().uploads, 0);
   }
 });
-test('Blog actions: User lưu nháp; Admin xuất bản; tác giả không lấy từ form', async () => {
+test('Blog actions: User lưu nháp; Admin xuất bản kèm chủ đề; tác giả không lấy từ form', async () => {
   for (const user of [actor, { ...actor, role: 'admin' }]) {
-    const a = actions({ user }), fd = form({ authorId: 'attacker', intent: user.role === 'admin' ? 'publish' : 'draft' });
+    const a = actions({ user }), fd = form({ authorId: 'attacker', intent: user.role === 'admin' ? 'publish' : 'draft', ...(user.role === 'admin' ? { topicId } : {}) });
     await assert.rejects(a.saveBlogAction(fd), e => e.url?.endsWith('/' + id + '?saved=1'));
     assert.equal(a.state().saves, 1);
   }

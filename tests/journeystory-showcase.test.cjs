@@ -49,7 +49,7 @@ test('Maps optional existing data: bounded published photo query and unsafe URLs
 test('Home SSR: full canvas background and active trip content/See more share same selected data',()=>{
   const Hero=load()('src/components/home/TravelShowcase.tsx').TravelShowcase;
   const html=render(React.createElement(Hero,{journeys:[journey(1),journey(2)],settings,ctaHref:'/documents/blog',ctaLabel:'Đọc Blog'},React.createElement('p',null,'Existing Home section')));
-  assert.match(html,/data-home-travel/);assert.match(html,/data-selected-journey="01"/);assert.match(html,/data-background-journey="01"/);assert.match(html,/<h1>Hành trình 1<\/h1>/);assert.match(html,/href="\/journeystory\/journeys\/trip-1"/);assert.equal((html.match(/aria-pressed="true"/g)||[]).length,1);
+  assert.match(html,/data-home-travel/);assert.match(html,/data-selected-journey="01"/);assert.match(html,/data-background-journey="01"/);assert.match(html,/<h1[^>]*>[\s\S]*Hành trình 1[\s\S]*<\/h1>/);assert.match(html,/href="\/journeystory\/journeys\/trip-1"/);assert.equal((html.match(/aria-pressed="true"/g)||[]).length,1);
   for(const text of ['See more','Discovery','Cyber Lab','Blog','Existing Home section','Câu chuyện của tôi'])assert.ok(html.includes(text));assert.doesNotMatch(html,/A PERSONAL SPACE/);
 });
 test('Home empty/error/single: settings retained, no fake trip link, unusable navigation disabled',()=>{
@@ -77,7 +77,7 @@ test('A shortened server result cannot leave stale selection, broken See more or
   const statefulLoader=()=>{let n=0;return load({}, {react:{...React,cache:fn=>fn,useState:()=>[n++===0?99:{},()=>{}]}});};
   const Hero=statefulLoader()('src/components/home/TravelShowcase.tsx').TravelShowcase;
   const home=render(React.createElement(Hero,{journeys:[journey(1),journey(2)],settings,ctaHref:'/documents/blog',ctaLabel:'Đọc Blog',children:null}));
-  assert.match(home,/<h1>Hành trình 2<\/h1>/);assert.match(home,/href="\/journeystory\/journeys\/trip-2"/);assert.equal((home.match(/aria-pressed="true"/g)||[]).length,1);
+  assert.match(home,/<h1[^>]*>[\s\S]*Hành trình 2[\s\S]*<\/h1>/);assert.match(home,/href="\/journeystory\/journeys\/trip-2"/);assert.equal((home.match(/aria-pressed="true"/g)||[]).length,1);
   const Gallery=statefulLoader()('src/components/journeystory/JourneyGallery.tsx').JourneyGallery;
   const html=render(React.createElement(Gallery,{photos}));assert.match(html,/Ảnh 2 \/ 2/);assert.match(html,/aria-label="Đóng ảnh"/);
 });

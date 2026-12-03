@@ -7,11 +7,18 @@ const ts = require('typescript');
 const { pathToFileURL } = require('node:url');
 const { NextRequest } = require('next/server');
 const root = path.resolve(__dirname, '..');
+function mockedRequire(id, mocks) {
+  if (Object.hasOwn(mocks, id)) return mocks[id];
+  if (id === './runtime' || id === '@/lib/runtime') return { isQaRuntime: false, runtimeCookieName: name => name };
+  if (id === './session-registry' || id === '@/lib/session-registry') return { sessionRegistryEnabled: () => false, newSessionId: () => 'A'.repeat(43), createSessionRecord: async () => {}, validateSessionRecord: async () => true, revokeSession: async () => false, revokeAllSessionsOnConnection: async () => 0 };
+  if (id === './auth-persistence' || id === '@/lib/auth-persistence') return { authPersistenceEnabled: () => false, reservePersistentRateLimit: async () => ({ ok: true }) };
+  return require(id);
+}
 function load(file, mocks = {}, env = {}, extra = {}) {
-  mocks = { './cyber-ip': { allocateVirtualIp: async () => '10.10.1.10' }, '@/lib/blog-read': { blogFoundationReady: async () => false }, '@/app/(light)/account/blog/actions': { saveBlogAction: async () => { throw Error('UNEXPECTED_FOUNDATION_BRANCH'); } }, ...mocks };
+  mocks = { './cyber-ip': { allocateVirtualIp: async () => '10.10.1.10' }, './activity': { logActivity: async () => true }, '@/lib/activity': { logActivity: async () => true }, '@/lib/blog-read': { blogFoundationReady: async () => false }, '@/app/(light)/account/blog/actions': { saveBlogAction: async () => { throw Error('UNEXPECTED_FOUNDATION_BRANCH'); } }, ...mocks };
   const exports = {};
   const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-  vm.runInNewContext(code, { exports, require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id), process: { env }, Buffer, URL, Request, Response, FormData, File, TextEncoder, console: { error() {}, log() {} }, ...extra });
+  vm.runInNewContext(code, { exports, require: id => mockedRequire(id, mocks), process: { env }, Buffer, URL, Request, Response, FormData, File, TextEncoder, console: { error() {}, log() {} }, ...extra });
   return exports;
 }
 const user = { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', email: 'qa@example.invalid', passwordHash: 'old-hash', firstName: 'QA', lastName: '', role: 'admin', isActive: true, avatarUrl: null };
@@ -86,14 +93,14 @@ test('SEC-03: đổi mật khẩu + vô hiệu reset token commit cùng nhau; l�
 
 test('SEC-04: hai reset đồng thời chỉ một thành công; lỗi ghi token rollback mật khẩu', async () => {
   const db = transactionDb();
-  const reset = load('src/lib/password-reset.ts', { './db': db, './oauth': {}, './mail': {}, './users': {} });
+  const reset = load('src/lib/password-reset.ts', { './db': db, './oauth': {}, './mail': { isSmtpConfigured: () => true, sendMail: async () => true }, './users': {} });
   const outcomes = await Promise.all([reset.consumeResetToken('a'.repeat(64), 'hash-A'), reset.consumeResetToken('a'.repeat(64), 'hash-B')]);
   assert.equal(outcomes.filter(Boolean).length, 1);
   assert.equal(db.state().commits, 1);
   assert.equal(db.state().rollbacks, 1);
   assert.ok(db.sqls.some(sql => sql.includes('FOR UPDATE')));
   const failing = transactionDb({ failInvalidate: true });
-  const resetFail = load('src/lib/password-reset.ts', { './db': failing, './oauth': {}, './mail': {}, './users': {} });
+  const resetFail = load('src/lib/password-reset.ts', { './db': failing, './oauth': {}, './mail': { isSmtpConfigured: () => true, sendMail: async () => true }, './users': {} });
   await assert.rejects(resetFail.consumeResetToken('b'.repeat(64), 'new-hash'), /DB_FAIL/);
   assert.equal(failing.state().password, 'old-hash');
   assert.equal(failing.state().used, false);
@@ -103,7 +110,7 @@ test('SEC-08: thiếu SMTP không tạo reset token hoặc log nội dung email'
   const output = [];
   const mail = load('src/lib/mail.ts', {}, {}, { console: { log: x => output.push(x), error: x => output.push(x) } });
   assert.equal(await mail.sendMail('private@example.invalid', 'private-subject', 'private-reset-token'), false);
-  const reset = load('src/lib/password-reset.ts', { './db': { pool: { query() { throw Error('DB_READ'); } } }, './oauth': {}, './mail': {}, './users': { findUserByEmail() { throw Error('DB_READ'); } } });
+  const reset = load('src/lib/password-reset.ts', { './db': { pool: { query() { throw Error('DB_READ'); } } }, './oauth': {}, './mail': { isSmtpConfigured: () => false }, './users': { findUserByEmail() { throw Error('DB_READ'); } } });
   await reset.requestPasswordReset('private@example.invalid');
   assert.equal(output.length, 0);
 });

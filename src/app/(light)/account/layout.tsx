@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { Container } from "@/components/ui/kit";
-import { requireUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { unreadCount } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
 export default async function AccountLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireUser("/account");
+  // Each account page owns its exact safe return path. Keeping this shared
+  // layout optional prevents a guest request for /account/security (or any
+  // nested route) from being collapsed to /account before the page guard runs.
+  const user = await getCurrentUser();
+  if (!user) return children;
   const unread = await unreadCount(user.id);
   const items = [
     { href: "/account", label: "Hồ sơ" },

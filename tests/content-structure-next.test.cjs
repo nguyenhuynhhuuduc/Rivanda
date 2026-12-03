@@ -22,16 +22,19 @@ const Link = ({ href, children, ...props }) => React.createElement('a', { href, 
 const ui = { Container: ({ children }) => React.createElement('div', null, children),
   Empty: ({ children }) => React.createElement('div', null, children),
   PageHeading: ({ title, subtitle }) => React.createElement('header', null, React.createElement('h1', null, title), subtitle),
-  Pagination: ({ hrefFor }) => React.createElement('a', { href: hrefFor(2) }, 'Trang 2'), inputCls: '', btnPrimary: '' };
+  Pagination: ({ hrefFor }) => React.createElement('a', { href: hrefFor(2) }, 'Trang 2'),
+  Chip: ({ children }) => React.createElement('span', null, children),
+  Eyebrow: ({ children }) => React.createElement('span', null, children),
+  inputCls: '', btnPrimary: '', btnOutline: '' };
 const post = { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', slug: 'stable-blog', type: 'blog', title: '<script>title</script>', summary: 'Summary fixture',
-  coverFile: 'cover.jpg', tags: [{ id: 1, name: 'dulich' }], readMinutes: 3, publishedAt: new Date('2026-11-09T00:00:00Z') };
+  coverFile: 'cover.jpg', tags: [{ id: 1, name: 'dulich' }], readMinutes: 3, viewCount: 0, publishedAt: new Date('2026-11-09T00:00:00Z') };
 const format = load('src/lib/format.ts');
 
 test('Blog list: truy vấn hiện tại chỉ published/blog, lấy tác giả thật theo trang, không đọc bí mật', async () => {
   let calls = 0;
   const service = load('src/lib/blog-list.ts', {
     './posts': { listPosts: async filter => { assert.equal(filter.type, 'blog'); assert.equal(filter.onlyPublished, true); assert.equal(filter.q, 'Hue'); assert.equal(filter.offset, 12); return { posts: [post], total: 13 }; } },
-    './db': { pool: { query: async (sql, args) => { calls++; assert.match(sql, /SELECT p.id, u.first_name, u.last_name/); assert.match(sql, /u.is_active = 1/); assert.match(sql, /p.type = 'blog' AND p.status = 'published'/); assert.doesNotMatch(sql, /email|password|SELECT \*/); assert.equal(args[0][0], post.id); return [[{ id: post.id, first_name: 'An', last_name: 'Nguyễn' }]]; } } },
+    './db': { pool: { query: async (sql, args) => { calls++; assert.match(sql, /SELECT p\.id,.*u\.first_name, u\.last_name/); assert.match(sql, /u.is_active = 1/); assert.match(sql, /p.type = 'blog' AND p.status = 'published'/); assert.doesNotMatch(sql, /email|password|SELECT \*/); assert.equal(args[0][0], post.id); return [[{ id: post.id, first_name: 'An', last_name: 'Nguyễn' }]]; } } },
   });
   const result = await service.listBlogEntries({ q: 'Hue', limit: 12, offset: 12 });
   assert.equal(result.entries[0].authorName, 'Nguyễn An'); assert.equal(result.total, 13); assert.equal(calls, 1);
@@ -45,14 +48,18 @@ test('Blog list: trang rỗng không query tác giả; không bịa tên khi tà
   posts = [post]; assert.equal((await service.listBlogEntries({ limit: 12, offset: 0 })).entries[0].authorName, null);
 });
 
-const listItem = load('src/components/blog/BlogListItem.tsx', { 'next/link': Link, '@/lib/format': format });
+const listItem = load('src/components/blog/BlogListItem.tsx', {
+  'next/link': Link,
+  '@/lib/format': format,
+  '@/components/ui/kit': { Avatar: ({ name }) => React.createElement('span', null, name) },
+});
 test('Blog list item: URL cũ, thumbnail, tác giả/ngày và escape nội dung, ảnh thiếu vẫn đọc được', () => {
   const html = render(React.createElement(listItem.BlogListItem, { entry: { post, authorName: 'Nguyễn An' } }));
   assert.ok(html.includes('href="/documents/blog/stable-blog"')); assert.ok(html.includes('/uploads/cover.jpg'));
-  assert.ok(html.includes('Nguyễn An')); assert.ok(html.includes('09/11/2026')); assert.ok(html.includes('Chưa phân loại chủ đề'));
-  assert.ok(html.includes('sm:flex-row')); assert.ok(!html.includes('<script>title</script>')); assert.ok(html.includes('Summary fixture'));
+  assert.ok(html.includes('Nguyễn An')); assert.ok(html.includes('09/11/2026')); assert.ok(html.includes('Chưa phân loại'));
+  assert.match(html, /class="[^"]*(?:flex|grid)[^"]*"/); assert.ok(!html.includes('<script>title</script>')); assert.ok(html.includes('Summary fixture'));
   const missing = render(React.createElement(listItem.BlogListItem, { entry: { post: { ...post, coverFile: null, summary: null }, authorName: null } }));
-  assert.ok(missing.includes('Chưa có thông tin tác giả')); assert.ok(missing.includes('Bài viết chưa có mô tả ngắn.'));
+  assert.ok(missing.includes('Thành viên TheLiems')); assert.ok(missing.includes('Bài viết chưa có mô tả ngắn.'));
 });
 
 test('Blog page: search thật, phân trang giữ query, runtime input và trạng thái rỗng; không có form chủ đề giả', async () => {
@@ -66,7 +73,7 @@ test('Blog page: search thật, phân trang giữ query, runtime input và trạ
   assert.ok(html.includes('name="q"')); assert.ok(!html.includes('name="topic"')); assert.ok(!html.includes('href="/documents"'));
   entries = [];
   const empty = render(await page.default({ searchParams: Promise.resolve({ q: 'không có', page: 'bad' }) }));
-  assert.equal(last.offset, 0); assert.ok(empty.includes('Không tìm thấy bài viết phù hợp.'));
+  assert.equal(last.offset, 0); assert.ok(empty.includes('Không tìm thấy bài viết phù hợp'));
   await page.default({ searchParams: Promise.resolve({ q: ['x', 'y'], page: '9999999999999999999999' }) });
   assert.equal(last.q, undefined); assert.equal(last.offset, 0);
 });
@@ -83,7 +90,7 @@ test('Discovery độc lập: thiếu 007 thì không hiện nút ghi hoặc CTA
 });
 
 test('Header/Footer: bỏ Resources, giữ Blog/Discovery/JourneyStory/Cyber Lab/Shop', async () => {
-  const mocks = { 'next/link': Link, '@/components/auth/LogoutForm': {}, '@/lib/auth': { getCurrentUser: async () => null },
+  const mocks = { 'next/link': Link, '@/components/auth/LogoutForm': {}, '@/components/site/NavbarSearch': { NavbarSearch: () => null }, '@/components/site/PresenceHeartbeat': { PresenceHeartbeat: () => null }, '@/components/messages/MessageNavIcon': { MessageNavIcon: () => null }, '@/components/site/SiteNavLink': { SiteNavLink: () => null }, '@/lib/chat/store': { chatSchemaReady: async () => false }, '@/lib/auth': { getCurrentUser: async () => null },
     '@/lib/notifications': {}, '@/lib/permissions': {}, '@/lib/settings': { getHomeSettings: async () => ({ siteName: 'Fixture' }) },
     '@/components/discovery-community/NotificationBell': { NotificationBell: () => null },
     '@/components/ThemeToggle': { ThemeToggle: () => null }, '@/components/SiteLogo': { SiteLogo: () => null }, '@/components/SocialIcons': { SocialIcons: () => null } };
@@ -119,7 +126,7 @@ test('Home chỉ đổi link/nhãn: CTA archive về Blog; CTA Cyber Lab/Shop/cu
 
 test('Search công khai: không dẫn tới Resources; chỉ có tài liệu thì có empty state rõ ràng', async () => {
   const page = load('src/app/(light)/search/page.tsx', { 'next/link': Link, '@/components/ui/kit': ui,
-    '@/components/site/PhotoTile': {}, '@/lib/search': { searchAll: async () => ({ photos: [], posts: [], docs: [{ id: post.id, title: 'Archive marker' }] }) } });
+    '@/components/site/PhotoTile': {}, '@/lib/search': { searchAll: async () => ({ members: [], communityPosts: [], photos: [], posts: [], docs: [{ id: post.id, title: 'Archive marker' }] }) } });
   const html = render(await page.default({ searchParams: Promise.resolve({ q: 'archive' }) }));
   assert.ok(html.includes('Không tìm thấy kết quả')); assert.ok(!html.includes('Archive marker')); assert.ok(!html.includes('/resources/'));
 });

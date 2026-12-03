@@ -1,5 +1,5 @@
 import Image from "next/image";
-import logo from "../../picture-title/logo-web.jpg";
+import logo from "../../picture-title/logo-web.png";
 
 /** Một nguồn ảnh thương hiệu cho toàn bộ website, giữ đúng tỷ lệ ảnh gốc. */
 export function SiteLogo({ name, className = "w-[60px]" }: { name: string; className?: string }) {

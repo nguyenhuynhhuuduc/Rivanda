@@ -18,7 +18,7 @@ test('Home route opts into empty public trips independently of Admin background'
 test('Before/after Admin removal: same cards, active state, arrows, progress, counter and See more',()=>{
   for(const admin of ['admin.webp',null])for(const selected of [0,1]){const html=hero(admin,selected),trip=trips[selected];
     assert.equal((html.match(/data-journey-card=/g)||[]).length,2);assert.equal((html.match(/aria-pressed="true"/g)||[]).length,1);
-    assert.ok(html.includes(`data-selected-journey="${trip.id}"`));assert.ok(html.includes(`href="/journeystory/journeys/${trip.slug}"`));assert.ok(html.includes(`<h1>${trip.title}</h1>`));
+    assert.ok(html.includes(`data-selected-journey="${trip.id}"`));assert.ok(html.includes(`href="/journeystory/journeys/${trip.slug}"`));assert.match(html,new RegExp(`<h1[^>]*>[\\s\\S]*${trip.title}[\\s\\S]*<\\/h1>`));
     assert.match(html,/aria-label="Hành trình trước"/);assert.match(html,/aria-label="Hành trình tiếp theo"/);assert.match(html,/class="progress"/);assert.match(html,/class="counter"/);assert.ok(html.includes(`width:${(selected+1)/2*100}%`));
     const layer=html.match(new RegExp('data-background-journey="'+trip.id+'">([\\s\\S]*?)</div>'))[1];
     if(trip.coverFile)assert.ok(layer.includes('/uploads/'+trip.coverFile));else if(admin)assert.ok(layer.includes('/uploads/'+admin));else assert.doesNotMatch(layer,/<img/);

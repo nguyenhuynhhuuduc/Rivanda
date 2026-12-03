@@ -74,6 +74,8 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
   let error = "";
   let topics: Awaited<ReturnType<typeof communityTopics>> = [];
   let feed: Awaited<ReturnType<typeof communityFeed>> = { posts: [], next: null };
+  let recommendations: Awaited<ReturnType<typeof communityFeed>> = { posts: [], next: null };
+  let recommendationError = "";
   let memberResult: MemberSearchResult | null = null;
   let memberError = "";
   let initialUsage: { used: number; limit: number } | null = null;
@@ -90,15 +92,26 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
           listMutualFollowPresence(user.id).catch(() => null),
         ]);
       }
-      if (tab === "posts" && (order !== "following" || user)) {
-        feed = await communityFeed({
-          order,
-          q: q.q,
-          topic: q.topic,
-          cursor: q.cursor,
-          authorId: q.author,
-          viewer: user,
-        });
+      if (tab === "posts") {
+        if (order !== "following" || user) {
+          try {
+            feed = await communityFeed({
+              order,
+              q: q.q,
+              topic: q.topic,
+              cursor: q.cursor,
+              authorId: q.author,
+              viewer: user,
+            });
+          } catch (e) {
+            error = e instanceof CommunityError ? e.message : "Chưa thể tải Discovery. Vui lòng thử lại sau.";
+          }
+        }
+        try {
+          recommendations = await communityFeed({ order: "popular", viewer: user });
+        } catch {
+          recommendationError = "Chưa tải được gợi ý.";
+        }
       }
     }
   } catch (e) {
@@ -416,6 +429,27 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
           </section>
 
           <aside className={styles.right} aria-label="Người dùng đang hoạt động">
+            {tab === "posts" && (
+              <section className={`${styles.panel} ${styles.panelBody}`} aria-label="Gợi ý cộng đồng">
+                <h2 className={styles.panelHeading}>Đáng chú ý trong tuần</h2>
+                <p className={`${styles.small} mt-1`}>Từ bảng tin Phổ biến 7 ngày</p>
+                {recommendationError ? (
+                  <p className={`${styles.small} mt-3`}>Chưa tải được gợi ý. Gợi ý tạm chưa khả dụng; bảng tin chính vẫn có thể sử dụng.</p>
+                ) : recommendations.posts.length ? (
+                  <div className="mt-1">
+                    {recommendations.posts.slice(0, 4).map((post) => (
+                      <Link key={post.id} href={`/discovery/posts/${post.id}`} className={styles.suggestion}>
+                        <span className={styles.small}>{post.authorName}</span>
+                        <strong className="line-clamp-2">{post.title || post.body.slice(0, 120) || "Bài viết cộng đồng"}</strong>
+                        <span className={styles.small}>{post.likes} thích · {post.comments} bình luận</span>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className={`${styles.small} mt-3`}>Chưa có bài công khai trong tuần để gợi ý.</p>
+                )}
+              </section>
+            )}
             <OnlineFriendsPanel
               loggedIn={!!user}
               loginHref={login}

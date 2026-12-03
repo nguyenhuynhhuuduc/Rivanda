@@ -30,6 +30,7 @@ export type PendingOtpSession = {
   expiresAt: number;
   attempts: number;
   consumed: boolean;
+  sendReservedAt: number;
 };
 
 type OtpStore = {
@@ -37,6 +38,8 @@ type OtpStore = {
   latestByEmail: Map<string, string>;
   emailSendLog: Map<string, number[]>;
   ipSendLog: Map<string, number[]>;
+  ipVerifyLog: Map<string, number[]>;
+  sessionVerifyLog: Map<string, number[]>;
   ephemeralSecret?: string;
 };
 
@@ -50,6 +53,8 @@ function getStore(): OtpStore {
       latestByEmail: new Map(),
       emailSendLog: new Map(),
       ipSendLog: new Map(),
+      ipVerifyLog: new Map(),
+      sessionVerifyLog: new Map(),
     };
   }
   return g.__rivandaRegisterOtp;
@@ -76,7 +81,7 @@ function prune(now: number): void {
     }
   }
   const cutoff = now - RATE_WINDOW_MS;
-  for (const map of [store.emailSendLog, store.ipSendLog]) {
+  for (const map of [store.emailSendLog, store.ipSendLog, store.ipVerifyLog, store.sessionVerifyLog]) {
     for (const [key, times] of map.entries()) {
       const kept = times.filter((t) => t > cutoff);
       if (kept.length) map.set(key, kept);
@@ -178,6 +183,47 @@ export function checkSendRateLimit(
   return { ok: true };
 }
 
+/** Check and reserve the send quota in one synchronous operation. */
+export function reserveSendRateLimit(
+  email: string,
+  ip: string,
+  now = Date.now(),
+): { ok: true; reservedAt: number } | { ok: false; error: string; retryAfterSeconds: number } {
+  const checked = checkSendRateLimit(email, ip, now);
+  if (!checked.ok) return checked;
+  const store = getStore();
+  const normalized = normalizeEmail(email);
+  store.emailSendLog.set(normalized, [...(store.emailSendLog.get(normalized) ?? []), now]);
+  store.ipSendLog.set(ip, [...(store.ipSendLog.get(ip) ?? []), now]);
+  return { ok: true, reservedAt: now };
+}
+
+/** Limit verification attempts before any database work. */
+export function reserveVerifyRateLimit(
+  ip: string,
+  sessionId: string,
+  now = Date.now(),
+): { ok: true } | { ok: false; error: string; retryAfterSeconds: number } {
+  prune(now);
+  const store = getStore();
+  const cutoff = now - RATE_WINDOW_MS;
+  const ipTimes = (store.ipVerifyLog.get(ip) ?? []).filter((time) => time > cutoff);
+  const sessionTimes = (store.sessionVerifyLog.get(sessionId) ?? []).filter((time) => time > cutoff);
+  if (ipTimes.length >= 30 || sessionTimes.length >= MAX_VERIFY_ATTEMPTS * 2) {
+    const oldest = Math.min(ipTimes[0] ?? now, sessionTimes[0] ?? now);
+    return {
+      ok: false,
+      error: "Bạn đã gửi quá nhiều yêu cầu xác thực. Vui lòng thử lại sau ít phút.",
+      retryAfterSeconds: Math.max(1, Math.ceil((RATE_WINDOW_MS - (now - oldest)) / 1000)),
+    };
+  }
+  ipTimes.push(now);
+  sessionTimes.push(now);
+  store.ipVerifyLog.set(ip, ipTimes);
+  store.sessionVerifyLog.set(sessionId, sessionTimes);
+  return { ok: true };
+}
+
 export function createPendingOtpSession(
   input: {
     firstName: string;
@@ -185,12 +231,21 @@ export function createPendingOtpSession(
     email: string;
     passwordHash: string;
     ip: string;
+    rateLimitReserved?: boolean;
+    rateReservedAt?: number;
   },
   now = Date.now(),
 ): { sessionId: string; otp: string; expiresAt: number } {
   prune(now);
   const store = getStore();
   const email = normalizeEmail(input.email);
+  let reservedAt = input.rateReservedAt ?? now;
+
+  if (!input.rateLimitReserved) {
+    const reserved = reserveSendRateLimit(email, input.ip, now);
+    if (!reserved.ok) throw new Error("OTP_SEND_RATE_LIMIT");
+    reservedAt = reserved.reservedAt;
+  }
 
   // Vô hiệu hóa mọi phiên OTP cũ của cùng email để mỗi email chỉ dùng mã thuộc phiên hiện tại
   const prevId = store.latestByEmail.get(email);
@@ -216,40 +271,41 @@ export function createPendingOtpSession(
     expiresAt,
     attempts: 0,
     consumed: false,
+    sendReservedAt: reservedAt,
   });
   store.latestByEmail.set(email, sessionId);
-
-  const cutoff = now - RATE_WINDOW_MS;
-  const emailTimes = (store.emailSendLog.get(email) ?? []).filter((t) => t > cutoff);
-  emailTimes.push(now);
-  store.emailSendLog.set(email, emailTimes);
-
-  const ipTimes = (store.ipSendLog.get(input.ip) ?? []).filter((t) => t > cutoff);
-  ipTimes.push(now);
-  store.ipSendLog.set(input.ip, ipTimes);
 
   return { sessionId, otp, expiresAt };
 }
 
-export function rollbackPendingOtpSession(sessionId: string, email: string, ip: string): void {
+export function rollbackSendRateLimit(email: string, ip: string, reservedAt: number): void {
   const store = getStore();
   const normalized = normalizeEmail(email);
-  store.sessions.delete(sessionId);
-  if (store.latestByEmail.get(normalized) === sessionId) {
-    store.latestByEmail.delete(normalized);
-  }
   const emailTimes = store.emailSendLog.get(normalized);
   if (emailTimes?.length) {
-    emailTimes.pop();
+    const index = emailTimes.lastIndexOf(reservedAt);
+    if (index >= 0) emailTimes.splice(index, 1);
     if (emailTimes.length) store.emailSendLog.set(normalized, emailTimes);
     else store.emailSendLog.delete(normalized);
   }
   const ipTimes = store.ipSendLog.get(ip);
   if (ipTimes?.length) {
-    ipTimes.pop();
+    const index = ipTimes.lastIndexOf(reservedAt);
+    if (index >= 0) ipTimes.splice(index, 1);
     if (ipTimes.length) store.ipSendLog.set(ip, ipTimes);
     else store.ipSendLog.delete(ip);
   }
+}
+
+export function rollbackPendingOtpSession(sessionId: string, email: string, ip: string): void {
+  const store = getStore();
+  const normalized = normalizeEmail(email);
+  const session = store.sessions.get(sessionId);
+  store.sessions.delete(sessionId);
+  if (store.latestByEmail.get(normalized) === sessionId) {
+    store.latestByEmail.delete(normalized);
+  }
+  rollbackSendRateLimit(email, ip, session?.sendReservedAt ?? Date.now());
 }
 
 export type VerifyOtpResult =
@@ -354,28 +410,28 @@ export function buildOtpEmailContent(otp: string, firstName: string): {
   html: string;
 } {
   const safeName = firstName.replace(/[<>&"]/g, "");
-  const subject = "Mã xác thực đăng ký tài khoản Rivanda";
+  const subject = "Mã xác thực đăng ký tài khoản TheLiems";
   const text = [
     `Xin chào ${firstName},`,
     "",
-    `Mã xác thực (OTP) để hoàn tất đăng ký tài khoản Rivanda của bạn là: ${otp}`,
+    `Mã xác thực (OTP) để hoàn tất đăng ký tài khoản TheLiems của bạn là: ${otp}`,
     "",
     "Mã có hiệu lực trong 5 phút và chỉ dùng cho phiên đăng ký hiện tại.",
     "Tuyệt đối không chia sẻ mã này cho bất kỳ ai. Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.",
     "",
-    "— Rivanda",
+    "— TheLiems",
   ].join("\n");
 
   const html = `
     <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;background:#0f1d30;color:#f4f1ea;border-radius:16px;border:1px solid #2b3d57;">
-      <p style="margin:0 0 12px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#d1a974;font-weight:700;">RIVANDA</p>
+      <p style="margin:0 0 12px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#d1a974;font-weight:700;">THELIEMS</p>
       <h1 style="margin:0 0 14px;font-size:22px;font-weight:700;color:#f6f2ea;">Xác thực địa chỉ email của bạn</h1>
       <p style="margin:0 0 20px;font-size:14px;line-height:1.65;color:#cbd5e1;">Xin chào ${safeName}, nhập mã xác thực 6 chữ số bên dưới để hoàn tất tạo tài khoản:</p>
       <div style="margin:0 0 20px;padding:18px;text-align:center;background:#172d46;border:1px solid #b58b57;border-radius:12px;">
         <span style="font-family:'JetBrains Mono',Consolas,monospace;font-size:30px;font-weight:700;letter-spacing:0.32em;color:#f6f2ea;">${otp}</span>
       </div>
       <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#94a3b8;">Mã có hiệu lực trong <strong style="color:#f4f1ea;">5 phút</strong> và chỉ áp dụng cho phiên đăng ký hiện tại.</p>
-      <p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;">Nếu bạn không thực hiện đăng ký trên Rivanda, vui lòng bỏ qua email này.</p>
+      <p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;">Nếu bạn không thực hiện đăng ký trên TheLiems, vui lòng bỏ qua email này.</p>
     </div>
   `.trim();
 

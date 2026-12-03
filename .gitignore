@@ -79,10 +79,14 @@ undo_*
 !/sql/planned/009_discovery_notifications.sql
 !/sql/planned/010_discovery_profile.sql
 !/sql/planned/011_rivanda_chat.sql
+!/sql/planned/012_auth_persistence.sql
+!/sql/planned/013_auth_session_security.sql
 
 # Dependencies, generated files, caches and logs.
 node_modules/
 .next/
+.next-qa/
+.next-full-qa/
 out/
 dist/
 build/

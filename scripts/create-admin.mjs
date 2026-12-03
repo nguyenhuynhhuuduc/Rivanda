@@ -1,4 +1,4 @@
-// Tạo tài khoản admin (hoặc nâng một tài khoản có sẵn lên admin).
+// Tạo tài khoản admin, nâng tài khoản có sẵn lên admin, hoặc đặt lại mật khẩu admin.
 // Chạy: npm run create-admin   (cần Node 20.6 trở lên và file .env.local)
 import mysql from "mysql2/promise";
 import readline from "node:readline/promises";
@@ -6,6 +6,7 @@ import { randomBytes, randomUUID, scrypt } from "node:crypto";
 
 // Phải giống tham số trong src/lib/password.ts
 const N = 32768, R = 8, P = 1, KEYLEN = 64, MAXMEM = 64 * 1024 * 1024;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function hashPassword(password) {
   const salt = randomBytes(16);
@@ -17,11 +18,24 @@ function hashPassword(password) {
   });
 }
 
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-const email = (await rl.question("Email admin: ")).trim().toLowerCase();
-const lastName = (await rl.question("Họ: ")).trim();
-const firstName = (await rl.question("Tên: ")).trim();
+async function promptNewPassword(rl, label = "Mật khẩu mới (8-128 ký tự): ") {
+  const password = await rl.question(label);
+  if (password.length < 8) throw new Error("Mật khẩu cần ít nhất 8 ký tự.");
+  if (password.length > 128) throw new Error("Mật khẩu quá dài (tối đa 128 ký tự).");
+  const confirm = await rl.question("Nhập lại mật khẩu: ");
+  if (password !== confirm) throw new Error("Hai mật khẩu chưa khớp.");
+  return password;
+}
 
+async function ignoreMissingTable(task) {
+  try {
+    await task();
+  } catch (err) {
+    if (err?.code !== "ER_NO_SUCH_TABLE") throw err;
+  }
+}
+
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const pool = mysql.createPool({
   host: process.env.DB_HOST ?? "127.0.0.1",
   port: Number(process.env.DB_PORT ?? 3306),
@@ -31,14 +45,70 @@ const pool = mysql.createPool({
 });
 
 try {
-  const [rows] = await pool.execute("SELECT id FROM users WHERE email = ?", [email]);
+  const email = (await rl.question("Email admin: ")).trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 255) {
+    throw new Error("Email không hợp lệ.");
+  }
+
+  const [rows] = await pool.execute(
+    "SELECT id, role, is_active FROM users WHERE email = ? LIMIT 1",
+    [email]
+  );
+
   if (rows.length > 0) {
-    await pool.execute("UPDATE users SET role = 'admin' WHERE email = ?", [email]);
-    console.log(`Đã nâng tài khoản ${email} lên admin (mật khẩu giữ nguyên).`);
+    const user = rows[0];
+    const answer = (
+      await rl.question(
+        `Tài khoản ${email} đã tồn tại (role: ${user.role}). Đặt lại mật khẩu mới? (y/N): `
+      )
+    ).trim().toLowerCase();
+
+    if (answer === "y" || answer === "yes") {
+      const password = await promptNewPassword(rl);
+      const passwordHash = await hashPassword(password);
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        await connection.execute(
+          "UPDATE users SET role = 'admin', password_hash = ? WHERE id = ?",
+          [passwordHash, user.id]
+        );
+        await ignoreMissingTable(() =>
+          connection.execute(
+            "UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL",
+            [user.id]
+          )
+        );
+        await ignoreMissingTable(() =>
+          connection.execute(
+            "UPDATE auth_session_registry SET revoked_at = CURRENT_TIMESTAMP(6), revocation_reason = 'admin_cli_reset' WHERE user_id = ? AND revoked_at IS NULL",
+            [user.id]
+          )
+        );
+        await ignoreMissingTable(() =>
+          connection.execute("DELETE FROM login_attempts WHERE email = ?", [email])
+        );
+        await connection.commit();
+      } catch (err) {
+        await connection.rollback();
+        throw err;
+      } finally {
+        connection.release();
+      }
+      console.log(`Đã đặt lại mật khẩu và đảm bảo quyền admin cho ${email}.`);
+    } else {
+      await pool.execute("UPDATE users SET role = 'admin' WHERE id = ?", [user.id]);
+      console.log(`Đã nâng tài khoản ${email} lên admin (mật khẩu giữ nguyên).`);
+    }
+
+    if (Number(user.is_active) === 0) {
+      console.warn("Lưu ý: Tài khoản này đang bị khóa (is_active = 0) nên chưa thể đăng nhập.");
+    }
   } else {
-    const password = await rl.question("Mật khẩu (ít nhất 8 ký tự): ");
-    if (password.length < 8) throw new Error("Mật khẩu cần ít nhất 8 ký tự.");
+    const lastName = (await rl.question("Họ: ")).trim();
+    const firstName = (await rl.question("Tên: ")).trim();
     if (!firstName) throw new Error("Cần nhập tên.");
+    const password = await promptNewPassword(rl, "Mật khẩu (8-128 ký tự): ");
     await pool.execute(
       "INSERT INTO users (id, email, password_hash, first_name, last_name, role) VALUES (?, ?, ?, ?, ?, 'admin')",
       [randomUUID(), email, await hashPassword(password), firstName, lastName]

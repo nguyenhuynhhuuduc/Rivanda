@@ -23,7 +23,7 @@ export async function saveBlogAction(fd: FormData): Promise<void> {
       topicId: fd.get("topicId") ? blogId(fd.get("topicId")) : null, tags: tagsText.split(",").map((s) => s.trim().replace(/^#/, "")).filter(Boolean), intent: fd.get("intent") as BlogInput["intent"] };
     validateBlogInput(input);
     if (input.intent === "publish" && actor.role !== "admin") throw new BlogError("Chỉ Admin được xuất bản trực tiếp.");
-    if (input.intent === "submit" && actor.role !== "admin" && !input.topicId) throw new BlogError("Hãy chọn chủ đề trước khi gửi duyệt.");
+    if ((input.intent === "submit" || input.intent === "publish") && !input.topicId) throw new BlogError("Hãy chọn chủ đề Blog phù hợp trước khi gửi duyệt hoặc xuất bản.");
     const revision = postId ? blogRevision(fd.get("revision")) : undefined;
     const cover = fd.get("cover");
     if (cover instanceof File && cover.size > 0) { await reserveBlogUpload(actor); input.coverFile = await saveBlogCover(cover); }

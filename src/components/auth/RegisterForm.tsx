@@ -14,6 +14,16 @@ function formatCountdown(totalSec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+async function readJson<T>(response: Response): Promise<T | null> {
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) return null;
+  try {
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 export function RegisterForm({ next, initialError }: { next: string; initialError?: string }) {
   const router = useRouter();
 
@@ -110,10 +120,11 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
           password,
           confirmPassword,
           agree,
+          ...(isResend && sessionId ? { resend: true, sessionId } : {}),
         }),
       });
 
-      const data = (await res.json()) as {
+      const data = (await readJson<{
         ok?: boolean;
         sessionId?: string;
         maskedEmail?: string;
@@ -121,7 +132,7 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
         resendCooldownSeconds?: number;
         retryAfterSeconds?: number;
         error?: string;
-      };
+      }>(res)) ?? {};
 
       if (!res.ok || !data.ok || !data.sessionId) {
         if (typeof data.retryAfterSeconds === "number" && data.retryAfterSeconds > 0) {
@@ -187,12 +198,12 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
         }),
       });
 
-      const data = (await res.json()) as {
+      const data = (await readJson<{
         ok?: boolean;
         redirectTo?: string;
         locked?: boolean;
         error?: string;
-      };
+      }>(res)) ?? {};
 
       if (!res.ok || !data.ok) {
         if (data.locked) setSessionLocked(true);

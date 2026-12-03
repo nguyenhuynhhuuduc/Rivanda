@@ -20,7 +20,7 @@ test('Signed flow binds provider/state/expiry/purpose, clamps redirect and rejec
 });
 
 for(const provider of ['google','facebook'])test(`${provider} start uses official endpoint + exact callback; linking requires same-origin POST and website session`,async()=>{
-  let current=null;const jar=new Map();const start=load({'next/headers':headersMock(jar),'@/lib/auth':{getCurrentUser:async()=>current}})('src/app/api/auth/[provider]/start/route.ts');
+  let current=null;const jar=new Map();const start=load({'next/headers':headersMock(jar),'@/lib/auth':{getCurrentUser:async()=>current,getCurrentSessionId:async()=>jar.get('session')??null}})('src/app/api/auth/[provider]/start/route.ts');
   let res=await start.GET(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start?next=%2Fdiscovery%3Fsort%3Dfollowing`),ctx(provider));
   const target=location(res);assert.equal(target.hostname,provider==='google'?'accounts.google.com':'www.facebook.com');assert.equal(target.searchParams.get('redirect_uri'),`${env.APP_URL}/api/auth/${provider}/callback`);
   const flow=await state.readOAuthFlow(jar.get('oauth_flow'),provider,target.searchParams.get('state'));assert.equal(flow.next,'/discovery?sort=following');assert.equal(flow.userId,null);
@@ -29,6 +29,20 @@ for(const provider of ['google','facebook'])test(`${provider} start uses officia
   res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start`,{method:'POST',headers:{origin:env.APP_URL}}),ctx(provider));assert.equal(location(res).pathname,'/login');
   current=user;jar.set('session','synthetic-session-A');res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start`,{method:'POST',headers:{origin:env.APP_URL}}),ctx(provider));
   const linked=await state.readOAuthFlow(jar.get('oauth_flow'),provider,location(res).searchParams.get('state'));assert.equal(linked.userId,user.id);assert.equal(linked.sessionHash,state.sessionFingerprint('synthetic-session-A'));assert.equal(linked.next,'/account/security');
+  res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start?reauth=1&purpose=password_initialize`,{method:'POST',headers:{referer:`${env.APP_URL}/account/security`,'sec-fetch-site':'same-origin','sec-fetch-mode':'navigate'}}),ctx(provider));
+  const reauth=await state.readOAuthFlow(jar.get('oauth_flow'),provider,location(res).searchParams.get('state'));assert.equal(reauth.userId,user.id);assert.equal(reauth.purpose,'reauth');assert.equal(reauth.reauthPurpose,'password_initialize');
+  const csrf=state.oauthStartCsrfToken('synthetic-session-A',provider,'password_initialize');
+  res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start?reauth=1&purpose=password_initialize`,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf}).toString()}),ctx(provider));
+  const tokenReauth=await state.readOAuthFlow(jar.get('oauth_flow'),provider,location(res).searchParams.get('state'));assert.equal(tokenReauth.userId,user.id);assert.equal(tokenReauth.reauthPurpose,'password_initialize');
+  res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start?reauth=1&purpose=password_initialize`,{method:'POST',headers:{origin:'null','content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf}).toString()}),ctx(provider));
+  const opaqueOriginReauth=await state.readOAuthFlow(jar.get('oauth_flow'),provider,location(res).searchParams.get('state'));assert.equal(opaqueOriginReauth.userId,user.id);assert.equal(opaqueOriginReauth.reauthPurpose,'password_initialize');
+  res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start?reauth=1&purpose=password_initialize`,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:'invalid'}).toString()}),ctx(provider));assert.equal(res.status,403);
+  res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start?reauth=1&purpose=password_initialize`,{method:'POST',headers:{origin:'null','content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:'invalid'}).toString()}),ctx(provider));assert.equal(res.status,403);
+  jar.set('session','synthetic-session-B');
+  res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start?reauth=1&purpose=password_initialize`,{method:'POST',headers:{origin:'null','content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf}).toString()}),ctx(provider));assert.equal(res.status,403);
+  jar.set('session','synthetic-session-A');
+  res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start?reauth=1&purpose=password_initialize`,{method:'POST',headers:{referer:'https://evil.invalid/account/security'}}),ctx(provider));assert.equal(res.status,403);
+  res=await start.POST(new NextRequest(`${env.APP_URL}/api/auth/${provider}/start?reauth=1&purpose=password_initialize`,{method:'POST',headers:{origin:env.APP_URL,'sec-fetch-site':'cross-site'}}),ctx(provider));assert.equal(res.status,403);
 });
 
 for(const provider of ['google','facebook'])for(const mode of ['login','link','changed-session','changed-user','guest-link','email-exists','replay','cancel','already-signed-in'])test(`${provider} callback ${mode}: ownership, session and session creation`,async()=>{
@@ -51,7 +65,10 @@ test('Google ID token validates real signature, issuer, audience, azp, nonce, ex
   const {privateKey,publicKey}=await jose.generateKeyPair('RS256'),jwk=await jose.exportJWK(publicKey);jwk.kid='qa-key';
   const sign=(claims={},key=privateKey)=>new jose.SignJWT({nonce:'expected-nonce',email:profile.email,email_verified:true,given_name:'QA',...claims}).setProtectedHeader({alg:'RS256',kid:'qa-key'}).setSubject('google-subject').setIssuer(claims.iss||'https://accounts.google.com').setAudience(claims.aud||env.GOOGLE_CLIENT_ID).setIssuedAt().setExpirationTime(claims.exp||'5m').sign(key);
   let token=await sign();const requests=[];const oauth=load({jose:{...jose,createRemoteJWKSet:()=>jose.createLocalJWKSet({keys:[jwk]})}},{fetch:async(url,options)=>{requests.push(url);assert.equal(options.body.get('code_verifier'),'test-verifier');return Response.json({id_token:token});}})('src/lib/oauth.ts');
-  assert.equal((await oauth.fetchProfile('google','test-code','test-verifier','expected-nonce')).id,'google-subject');
+  let fetched=await oauth.fetchProfile('google','test-code','test-verifier','expected-nonce');assert.equal(fetched.id,'google-subject');assert.equal(fetched.emailVerified,false);
+  token=await sign({email:'qa@gmail.com'});fetched=await oauth.fetchProfile('google','test-code','test-verifier','expected-nonce');assert.equal(fetched.emailVerified,true);
+  token=await sign({email:'member@workspace.example',hd:'workspace.example'});fetched=await oauth.fetchProfile('google','test-code','test-verifier','expected-nonce');assert.equal(fetched.emailVerified,true);
+  token=await sign({email:'member@workspace.example'});fetched=await oauth.fetchProfile('google','test-code','test-verifier','expected-nonce');assert.equal(fetched.emailVerified,false);
   for(const claims of [{nonce:'wrong'},{aud:'another-client'},{iss:'https://evil.invalid'},{azp:'another-client'},{exp:1}]){token=await sign(claims);await assert.rejects(()=>oauth.fetchProfile('google','test-code','test-verifier','expected-nonce'));}
   const other=await jose.generateKeyPair('RS256');token=await sign({},other.privateKey);await assert.rejects(()=>oauth.fetchProfile('google','test-code','test-verifier','expected-nonce'));
   assert.ok(requests.every(url=>url==='https://oauth2.googleapis.com/token'));
@@ -70,7 +87,7 @@ test('Login/Register have both honest provider controls; disabled without creden
 });
 test('Security page shows only current account provider status and deliberate POST links, preserving password form',async()=>{
   for(const providers of [[],['google'],['google','facebook']]){
-    const Security=load({'@/lib/auth':{requireUser:async path=>{assert.equal(path,'/account/security');return user;}},'@/lib/users':{findUserById:async id=>{assert.equal(id,user.id);return{passwordHash:'synthetic-hash'};},linkedOAuthProviders:async id=>{assert.equal(id,user.id);return providers;}},'@/lib/oauth':{isConfigured:()=>true},'../actions':{changePasswordAction:async()=>{}},'@/components/site/PasswordInput':{PasswordInput:({name,label})=>React.createElement('label',null,label,React.createElement('input',{name,type:'password'}))}})('src/app/(light)/account/security/page.tsx');
+    const Security=load({'@/lib/auth':{requireUser:async path=>{assert.equal(path,'/account/security');return user;},getCurrentSessionId:async()=>null},'@/lib/users':{findUserById:async id=>{assert.equal(id,user.id);return{passwordHash:'synthetic-hash'};},linkedOAuthProviders:async id=>{assert.equal(id,user.id);return providers;}},'@/lib/oauth':{isConfigured:()=>true},'../actions':{changePasswordAction:async()=>{},revokeAllSessionsAction:async()=>{},revokeOtherSessionsAction:async()=>{},revokeSessionAction:async()=>{},unlinkOAuthAction:async()=>{}},'@/components/site/PasswordInput':{PasswordInput:({name,label})=>React.createElement('label',null,label,React.createElement('input',{name,type:'password'}))}})('src/app/(light)/account/security/page.tsx');
     const html=render(await Security.default({searchParams:Promise.resolve({})}));assert.match(html,/name="current"/);assert.match(html,/name="password"/);
     for(const p of ['google','facebook']){if(providers.includes(p))assert.doesNotMatch(html,new RegExp('action="/api/auth/'+p+'/start"'));else assert.ok(html.includes(`action="/api/auth/${p}/start"`));}
     assert.equal((html.match(/method="post"/g)||[]).length,2-providers.length);assert.doesNotMatch(html,/provider_user_id|synthetic-hash/);

@@ -1,3 +1,5 @@
+import Image from "next/image";
+import loadingGif from "../../picture-title/loading.gif";
 import styles from "./PageLoader.module.css";
 
 export function PageLoader({
@@ -14,10 +16,16 @@ export function PageLoader({
       aria-atomic="true"
       className={compact ? styles.compact : styles.status}
     >
-      <span className={styles.spinner} aria-hidden="true">
-        <span className={styles.ringOuter} />
-        <span className={styles.ringInner} />
-        <span className={styles.core} />
+      <span className={styles.media} aria-hidden="true">
+        <Image
+          src={loadingGif}
+          alt=""
+          unoptimized
+          loading="eager"
+          fetchPriority="high"
+          draggable={false}
+          className={styles.gif}
+        />
       </span>
       <span className={styles.label}>{label}</span>
     </div>
