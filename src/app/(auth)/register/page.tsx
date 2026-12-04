@@ -8,6 +8,8 @@ import { getHomeSettings } from "@/lib/settings";
 import { safeNext } from "@/lib/url";
 import { errorMessage } from "../error-messages";
 import Link from "next/link";
+import { getLanguage } from "@/lib/i18n-server";
+import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Đăng ký" };
@@ -20,13 +22,12 @@ export default async function RegisterPage({
   const sp = await searchParams;
   const next = safeNext(sp.next);
   if (await getCurrentUser()) redirect(next);
-  const s = await getHomeSettings();
+  const [s, language] = await Promise.all([getHomeSettings(), getLanguage()]);
 
   return (
     <AuthShell siteName={s.siteName} image={s.heroImage} tagline={s.heroTitle}>
-      <h1 className="font-display text-4xl font-bold tracking-tight">Tạo tài khoản</h1>
-      <p className="mb-8 mt-3 text-sm text-muted">
-        Đã có tài khoản?{" "}
+      <h1 className="font-display text-4xl font-bold tracking-tight">{t(language, "auth.registerTitle")}</h1>
+      <p className="mb-8 mt-3 text-sm text-muted">{t(language, "auth.haveAccount")} {" "}
         <Link href={`/login?next=${encodeURIComponent(next)}`} className={linkCls}>
           Đăng nhập
         </Link>

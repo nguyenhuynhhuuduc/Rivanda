@@ -43,6 +43,11 @@ const messages = {
     "home.chooseJourney": "Chọn hành trình",
     "home.readBlog": "Đọc Blog",
     "home.tryAgain": "Chưa tải được hành trình. Bạn có thể thử lại sau.",
+    "auth.loginTitle": "Đăng nhập",
+    "auth.loginIntro": "Đăng nhập để lưu ảnh, thích và bình luận.",
+    "auth.resetDone": "Đã đặt lại mật khẩu. Hãy đăng nhập.",
+    "auth.registerTitle": "Tạo tài khoản",
+    "auth.haveAccount": "Đã có tài khoản?",
     "skip": "Đến nội dung chính",
   },
   en: {
@@ -86,6 +91,11 @@ const messages = {
     "home.chooseJourney": "Choose a journey",
     "home.readBlog": "Read the Blog",
     "home.tryAgain": "The journeys could not be loaded. Please try again later.",
+    "auth.loginTitle": "Log in",
+    "auth.loginIntro": "Log in to save photos, like and comment.",
+    "auth.resetDone": "Your password was reset. Please log in.",
+    "auth.registerTitle": "Create an account",
+    "auth.haveAccount": "Already have an account?",
     "skip": "Skip to main content",
   },
 } as const;
