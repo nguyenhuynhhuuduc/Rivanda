@@ -10,7 +10,7 @@ import { listPosts } from "@/lib/posts";
 import type { HomeSectionKey, HomeSettings } from "@/lib/settings";
 import { getCurrentUser } from "@/lib/auth";
 import { getLanguage } from "@/lib/i18n-server";
-import { t } from "@/lib/i18n";
+import { t, tr } from "@/lib/i18n";
 
 // Mỗi khu vực tự lấy dữ liệu của mình; không có dữ liệu (hoặc DB chưa khởi tạo) thì không làm sập trang chủ.
 async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
@@ -104,7 +104,7 @@ async function About({ s }: { s: HomeSettings }) {
       </p>
       <div className="mt-8 flex justify-center gap-3">
         <Link href="/about" className={btnPrimary}>{t(language, "home.readMore")}</Link>
-        <Link href="/contact" className={btnOutline}>Liên hệ</Link>
+        <Link href="/contact" className={btnOutline}>{tr(language, "Liên hệ", "Contact")}</Link>
       </div>
     </Container></section>
   );

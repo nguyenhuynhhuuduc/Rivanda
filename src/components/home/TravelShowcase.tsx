@@ -6,7 +6,7 @@ import { SocialIcons } from "@/components/SocialIcons";
 import { journeyHref, swipeStep, wrapIndex, type JourneyPreview } from "@/lib/journeystory-view";
 import type { HomeSettings } from "@/lib/settings";
 import type { Language } from "@/lib/i18n";
-import { t } from "@/lib/i18n";
+import { t, tr } from "@/lib/i18n";
 import { HOME_DEFAULT_BACKGROUND, homeBackgroundFile } from "@/lib/home-background";
 import styles from "./TravelShowcase.module.css";
 
@@ -120,7 +120,7 @@ export function TravelShowcase({ language, journeys, settings: s, ctaHref, ctaLa
         <div ref={track} className={styles.track} onPointerDown={e => { swiped.current = false; start.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={pointerEnd} onPointerCancel={() => { start.current = null; }}>
           {journeys.map((j, i) => {
             const cardTitle = splitShowcaseTitle(j.title);
-            return <button key={j.id} ref={el => { buttons.current[i] = el; }} type="button" data-journey-card={j.id} aria-pressed={active === i} aria-label={`Chọn hành trình ${j.title}`} className={`${styles.card} ${active === i ? styles.active : ""}`} onClick={event => { if (swiped.current && event.detail > 0) { swiped.current = false; return; } swiped.current = false; choose(i); }}>
+            return <button key={j.id} ref={el => { buttons.current[i] = el; }} type="button" data-journey-card={j.id} aria-pressed={active === i} aria-label={tr(language, `Chọn hành trình ${j.title}`, `Choose journey ${j.title}`)} className={`${styles.card} ${active === i ? styles.active : ""}`} onClick={event => { if (swiped.current && event.detail > 0) { swiped.current = false; return; } swiped.current = false; choose(i); }}>
               {j.coverFile && !failed[j.coverFile] ? <img data-showcase-file={j.coverFile} src={`/uploads/${j.coverFile}`} alt="" loading="lazy" draggable={false} onError={() => setFailed(v => ({ ...v, [j.coverFile!]: true }))} /> : <span className={styles.fallback} aria-hidden="true">↗</span>}
               <span className={styles.cardLabel}>
                 <span>{String(i + 1).padStart(2, "0")}</span>
