@@ -304,6 +304,9 @@ export type MemberDeletionResult = {
  * schema drift or an unexpected reference aborts the transaction safely.
  */
 export async function deleteMemberAccount(targetId: string, actorId: string): Promise<MemberDeletionResult> {
+  // Emergency media-recovery hold: block every server-side entry point until
+  // the selective restore and postflight checks are complete.
+  throw new Error("MEMBER_DELETION_TEMPORARILY_DISABLED");
   if (!/^[0-9a-f-]{36}$/i.test(targetId) || targetId === actorId) throw new Error("Không thể xóa tài khoản này.");
   const connection = await pool.getConnection();
   const files: { root: string; name: string }[] = [];
