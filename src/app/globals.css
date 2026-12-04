@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--next-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--next-playfair), Georgia, "Times New Roman", serif;
-  /* DM Serif Display has no Vietnamese subset; Inter supplies missing glyphs
-     while preserving DM Serif for Latin characters and the existing layout. */
-  --font-serif: var(--next-dm-serif), var(--next-inter), Georgia, serif;
+  --font-sans: var(--next-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
+  /* Existing display/serif utility classes now resolve to the common sans
+     family, preserving layout contracts without retaining serif UI text. */
+  --font-display: var(--next-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--next-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--next-jetbrains), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --color-navy: #172d46;
@@ -38,7 +38,7 @@
   --bg: #f8f9fc;
   --surface: #ffffff;
   --fg: #172d46;
-  --muted: #5a6b7f;
+  --muted: #52647a;
   --card: #eef1f6;
   --line: #dce2eb;
   --accent: #172d46;
@@ -77,6 +77,9 @@ html {
 
 body {
   font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.75;
+  font-weight: 400;
   -webkit-font-smoothing: antialiased;
   background: var(--bg);
   color: var(--fg);
