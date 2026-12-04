@@ -4,8 +4,10 @@ import { CATEGORIES, SECTION_LABEL } from "@/lib/cyber-lab";
 import { formatDate } from "@/lib/format";
 import { DIFFICULTY_LABEL, type Post } from "@/lib/posts";
 import { extractToc } from "@/lib/toc";
+import { getLanguage } from "@/lib/i18n-server";
+import { tr } from "@/lib/i18n";
 
-export function PostArticle({
+export async function PostArticle({
   post, backHref, backLabel, notice, actions, eyebrow, author, tagHref, children,
 }: {
   post: Post; backHref: string; backLabel: string; notice?: string;
@@ -13,6 +15,7 @@ export function PostArticle({
   tagHref?: (slug: string) => string; children?: React.ReactNode;
 }) {
   const toc = extractToc(post.content ?? "");
+  const language = await getLanguage();
   const hasToc = toc.length > 2;
   const cat = post.category ? CATEGORIES[post.category]?.label : null;
   const tags = Array.isArray(post.tags) ? post.tags : [];
@@ -43,9 +46,9 @@ export function PostArticle({
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted sm:text-sm">
                   {published && <time dateTime={new Date(published).toISOString()}>{formatDate(published)}</time>}
                   <span aria-hidden="true">·</span>
-                  <span>{post.readMinutes} phút đọc</span>
+                  <span>{post.readMinutes} {tr(language, "phút đọc", "min read")}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{(post.viewCount ?? 0).toLocaleString("vi-VN")} lượt xem</span>
+                  <span>{(post.viewCount ?? 0).toLocaleString(language === "vi" ? "vi-VN" : "en-US")} {tr(language, "lượt xem", "views")}</span>
                 </div>
               </div>
               {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
@@ -54,8 +57,8 @@ export function PostArticle({
             <>
               <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
                 <span>{formatDate(published)}</span>
-                <span>{post.readMinutes} phút đọc</span>
-                <span>{post.viewCount} lượt xem</span>
+                <span>{post.readMinutes} {tr(language, "phút đọc", "min read")}</span>
+                <span>{post.viewCount} {tr(language, "lượt xem", "views")}</span>
                 {post.difficulty && <span className="rounded-full border border-line px-3 py-0.5">{DIFFICULTY_LABEL[post.difficulty]}</span>}
                 {tags.map((t) => <span key={t.id} className="rounded-full border border-line px-3 py-0.5">{t.name}</span>)}
               </div>
@@ -97,8 +100,8 @@ export function PostArticle({
 
         {hasToc && (
           <aside className="hidden lg:block">
-            <nav aria-label="Mục lục" className="sticky top-24 rounded-xl border border-line/80 bg-surface/70 p-5 text-sm">
-              <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-link">Mục lục</p>
+            <nav aria-label={tr(language, "Mục lục", "Table of contents")} className="sticky top-24 rounded-xl border border-line/80 bg-surface/70 p-5 text-sm">
+              <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-link">{tr(language, "Mục lục", "Table of contents")}</p>
               <ul className="space-y-2">
                 {toc.map((t) => (
                   <li key={t.id} className={t.level === 3 ? "pl-3" : ""}>

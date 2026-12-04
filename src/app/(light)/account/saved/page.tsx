@@ -7,6 +7,8 @@ import { listBookmarkedIds } from "@/lib/community";
 import { listPhotos, PUBLIC } from "@/lib/discovery";
 import { canAccessDocument, getDocument } from "@/lib/documents";
 import { getPostById } from "@/lib/posts";
+import { getLanguage } from "@/lib/i18n-server";
+import { tr } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Đã lưu" };
@@ -20,19 +22,20 @@ export default async function SavedPage() {
   ]);
   const docs = (await Promise.all(docIds.map(getDocument))).filter((d): d is NonNullable<typeof d> => !!d && canAccessDocument(d, user));
   const posts = (await Promise.all(postIds.map(getPostById))).filter((p): p is NonNullable<typeof p> => !!p && p.status === "published");
+  const l = await getLanguage();
 
   return (
     <div className="space-y-12">
       <section>
-        <h2 className="mb-5 font-display text-2xl font-bold">Ảnh đã lưu ({total})</h2>
-        {photos.length ? <PhotoGrid photos={photos} /> : <Empty>Bạn chưa lưu ảnh nào. Vào <Link href="/journeystory" className="text-link underline">JourneyStory</Link> và bấm “Lưu ảnh”.</Empty>}
+        <h2 className="mb-5 font-display text-2xl font-bold">{tr(l,"Ảnh đã lưu","Saved photos")} ({total})</h2>
+        {photos.length ? <PhotoGrid photos={photos} /> : <Empty>{tr(l,"Bạn chưa lưu ảnh nào. Vào ","You have no saved photos. Visit ")}<Link href="/journeystory" className="text-link underline">JourneyStory</Link>{tr(l," và bấm “Lưu ảnh”."," and choose Save photo.")}</Empty>}
       </section>
       <section>
-        <h2 className="mb-5 font-display text-2xl font-bold">Tài liệu đã lưu ({docs.length})</h2>
-        {docs.length ? <ul className="space-y-3">{docs.map((d) => <DocRow key={d.id} doc={d} />)}</ul> : <Empty>Chưa lưu tài liệu nào.</Empty>}
+        <h2 className="mb-5 font-display text-2xl font-bold">{tr(l,"Tài liệu đã lưu","Saved documents")} ({docs.length})</h2>
+        {docs.length ? <ul className="space-y-3">{docs.map((d) => <DocRow key={d.id} doc={d} />)}</ul> : <Empty>{tr(l,"Chưa lưu tài liệu nào.","No saved documents yet.")}</Empty>}
       </section>
       <section>
-        <h2 className="mb-5 font-display text-2xl font-bold">Bài viết đã lưu ({posts.length})</h2>
+        <h2 className="mb-5 font-display text-2xl font-bold">{tr(l,"Bài viết đã lưu","Saved posts")} ({posts.length})</h2>
         {posts.length ? (
           <ul className="divide-y divide-line">
             {posts.map((p) => (
@@ -42,7 +45,7 @@ export default async function SavedPage() {
               </li>
             ))}
           </ul>
-        ) : <Empty>Chưa lưu bài viết nào.</Empty>}
+        ) : <Empty>{tr(l,"Chưa lưu bài viết nào.","No saved posts yet.")}</Empty>}
       </section>
     </div>
   );

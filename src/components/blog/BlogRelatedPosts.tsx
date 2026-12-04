@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Avatar, SectionHeading } from "@/components/ui/kit";
 import { formatDate } from "@/lib/format";
+import { getLanguage } from "@/lib/i18n-server";
+import { tr } from "@/lib/i18n";
 
 export async function BlogRelatedPosts({
   postId,
@@ -10,13 +12,14 @@ export async function BlogRelatedPosts({
   topicId: string | null;
 }) {
   const { relatedBlogEntries } = await import("@/lib/blog-read");
+  const language = await getLanguage();
   const related = await relatedBlogEntries(postId, topicId, 3);
   if (!related.length) return null;
 
   return (
     <section aria-labelledby="related-blog-heading" className="mt-16 border-t border-line pt-12">
       <div id="related-blog-heading">
-        <SectionHeading eyebrow="Đọc tiếp" title="Bài viết liên quan" href="/documents/blog" linkLabel="Xem tất cả Blog" />
+        <SectionHeading eyebrow={tr(language, "Đọc tiếp", "Continue reading")} title={tr(language, "Bài viết liên quan", "Related posts")} href="/documents/blog" linkLabel={tr(language, "Xem tất cả Blog", "View all Blog posts")} />
       </div>
       <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {related.map((item) => {
@@ -86,7 +89,7 @@ export async function BlogRelatedPosts({
                     <div className="flex shrink-0 items-center gap-1.5">
                       <time dateTime={new Date(published).toISOString()}>{formatDate(published)}</time>
                       <span aria-hidden="true">·</span>
-                      <span>{post.readMinutes} phút</span>
+                      <span>{post.readMinutes} {tr(language, "phút", "min")}</span>
                     </div>
                   </div>
                 </div>

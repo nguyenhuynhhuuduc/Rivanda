@@ -2,12 +2,15 @@ import Link from "next/link";
 import { Avatar } from "@/components/ui/kit";
 import type { BlogListEntry } from "@/lib/blog-list";
 import { formatDate } from "@/lib/format";
+import { getLanguage } from "@/lib/i18n-server";
+import { tr } from "@/lib/i18n";
 
-export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry; featured?: boolean }) {
+export async function BlogListItem({ entry, featured = false }: { entry: BlogListEntry; featured?: boolean }) {
   const { post, authorId, authorName, authorAvatar, topic } = entry;
   const published = post.publishedAt ?? post.createdAt;
   const authorLabel = authorName || "Thành viên TheLiems";
   const postHref = `/documents/blog/${post.slug}`;
+  const l = await getLanguage();
 
   const coverBlock = post.coverFile ? (
     // eslint-disable-next-line @next/next/no-img-element
@@ -56,7 +59,7 @@ export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-accent-fg">
-                Nổi bật
+                {tr(l,"Nổi bật","Featured")}
               </span>
               {topic ? (
                 <Link
@@ -66,7 +69,7 @@ export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry
                   {topic.name}
                 </Link>
               ) : (
-                <span className="rounded-full border border-line px-3 py-0.5 text-xs text-muted">Chưa phân loại</span>
+                <span className="rounded-full border border-line px-3 py-0.5 text-xs text-muted">{tr(l,"Chưa phân loại","Uncategorized")}</span>
               )}
             </div>
 
@@ -77,7 +80,7 @@ export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry
             </h2>
 
             <p className="mt-3.5 line-clamp-3 break-words font-serif text-base leading-relaxed text-muted sm:text-lg">
-              {post.summary || "Khám phá bài viết chi tiết trên TheLiems Blog."}
+              {post.summary || tr(l,"Khám phá bài viết chi tiết trên TheLiems Blog.","Explore the full story on TheLiems Blog.")}
             </p>
 
             {post.tags.length > 0 && (
@@ -100,9 +103,9 @@ export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <time dateTime={new Date(published).toISOString()}>{formatDate(published)}</time>
               <span aria-hidden="true">·</span>
-              <span>{post.readMinutes} phút đọc</span>
+              <span>{post.readMinutes} {tr(l,"phút đọc","min read")}</span>
               <span aria-hidden="true">·</span>
-              <span>{post.viewCount.toLocaleString("vi-VN")} lượt xem</span>
+              <span>{post.viewCount.toLocaleString(l === "vi" ? "vi-VN" : "en-US")} {tr(l,"lượt xem","views")}</span>
             </div>
           </div>
         </div>
@@ -127,9 +130,9 @@ export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry
                 {topic.name}
               </Link>
             ) : (
-              <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-muted">Chưa phân loại</span>
+              <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-muted">{tr(l,"Chưa phân loại","Uncategorized")}</span>
             )}
-            <span className="text-xs text-muted">{post.readMinutes} phút đọc</span>
+            <span className="text-xs text-muted">{post.readMinutes} {tr(l,"phút đọc","min read")}</span>
           </div>
 
           <div className="mb-4 flex-1">
@@ -140,7 +143,7 @@ export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry
             </h2>
 
             <p className="mt-2.5 line-clamp-3 break-words text-sm leading-relaxed text-muted">
-              {post.summary || "Bài viết chưa có mô tả ngắn."}
+              {post.summary || tr(l,"Bài viết chưa có mô tả ngắn.","This post has no short description yet.")}
             </p>
 
             {post.tags.length > 0 && (
@@ -166,7 +169,7 @@ export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry
             <div className="flex shrink-0 items-center gap-1.5">
               <time dateTime={new Date(published).toISOString()}>{formatDate(published)}</time>
               <span aria-hidden="true">·</span>
-              <span>{post.viewCount.toLocaleString("vi-VN")} xem</span>
+              <span>{post.viewCount.toLocaleString(l === "vi" ? "vi-VN" : "en-US")} {tr(l,"lượt xem","views")}</span>
             </div>
           </div>
         </div>

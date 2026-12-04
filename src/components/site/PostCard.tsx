@@ -2,8 +2,11 @@ import Link from "next/link";
 import { SECTION_LABEL } from "@/lib/cyber-lab";
 import { formatDate } from "@/lib/format";
 import { DIFFICULTY_LABEL, type Post } from "@/lib/posts";
+import { getLanguage } from "@/lib/i18n-server";
+import { tr } from "@/lib/i18n";
 
-export function PostCard({ post, href }: { post: Post; href: string }) {
+export async function PostCard({ post, href }: { post: Post; href: string }) {
+  const language = await getLanguage();
   return (
     <Link href={href} className="group flex flex-col overflow-hidden rounded-md border border-line bg-bg transition hover:border-fg/30">
       {post.coverFile && (
@@ -16,7 +19,7 @@ export function PostCard({ post, href }: { post: Post; href: string }) {
         {post.summary && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted">{post.summary}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 pt-4 text-xs text-muted">
           <span>{formatDate(post.publishedAt ?? post.createdAt)}</span>
-          <span>{post.readMinutes} phút đọc</span>
+          <span>{post.readMinutes} {tr(language, "phút đọc", "min read")}</span>
           {post.difficulty && <span className="rounded-full border border-line px-2.5 py-0.5">{DIFFICULTY_LABEL[post.difficulty]}</span>}
           {post.tags.slice(0, 3).map((t) => <span key={t.id} className="rounded-full border border-line px-2.5 py-0.5">{t.name}</span>)}
         </div>
