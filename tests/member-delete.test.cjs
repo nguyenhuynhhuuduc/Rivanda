@@ -15,6 +15,8 @@ assert.doesNotMatch(source, /FOREIGN_KEY_CHECKS\s*=\s*0/i);
 assert.match(source, /target\.role !== "member"/);
 assert.match(source, /targetId === actorId/);
 assert.match(source, /revokeAllSessionsOnConnection\(connection, targetId, "account_deleted"\)/);
+assert.match(source, /MEMBER_HAS_JOURNEYSTORY_MEDIA/);
+assert.match(source, /MEMBER_HAS_JOURNEYSTORY_CONTENT/);
 
 const fixture = {
   admin: { id: 'admin-0000', role: 'admin' },

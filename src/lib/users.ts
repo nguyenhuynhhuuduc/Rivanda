@@ -334,6 +334,19 @@ export async function deleteMemberAccount(targetId: string, actorId: string): Pr
     const target = targetRows[0];
     if (!target || target.role !== "member") throw new Error("Chỉ có thể xóa tài khoản Member.");
 
+    // Legacy photos/status updates are also the JourneyStory/Home source of
+    // truth. Hard-deleting their owner would make public media unreachable
+    // even when the files still exist on the Volume. Require an explicit
+    // content-transfer/archive workflow before deleting such a member.
+    if (await hasTable("photos")) {
+      const [rows] = await connection.query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM photos WHERE uploader_id = ?", [targetId]);
+      if (Number(rows[0]?.n ?? 0) > 0) throw new Error("MEMBER_HAS_JOURNEYSTORY_MEDIA");
+    }
+    if (await hasTable("status_updates")) {
+      const [rows] = await connection.query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM status_updates WHERE author_id = ?", [targetId]);
+      if (Number(rows[0]?.n ?? 0) > 0) throw new Error("MEMBER_HAS_JOURNEYSTORY_CONTENT");
+    }
+
     // Collect owned files before removing their database references. Names are
     // constrained to the generated upload formats; no user supplied path is
     // ever joined to the filesystem.
