@@ -18,6 +18,8 @@ export function UserAvatarMenu({ user, language }: { user: UserMenuUser; languag
   const ref = useRef<HTMLDivElement>(null);
   const staff = user.role === "admin";
 
+  useEffect(() => { setImageFailed(false); }, [user.avatarUrl]);
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => { if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false); };
@@ -38,7 +40,7 @@ export function UserAvatarMenu({ user, language }: { user: UserMenuUser; languag
       <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
     </button>
     {open && <div role="menu" className="absolute right-0 top-12 z-50 min-w-52 rounded-xl border border-line bg-bg p-1.5 shadow-xl">
-      <div className="border-b border-line px-3 py-2.5"><p className="truncate text-sm font-medium">{user.displayName}</p></div>
+      <div className="border-b border-line px-3 py-2.5"><p className="truncate text-sm font-medium">{user.displayName}</p><p className="mt-0.5 text-xs text-muted">{staff ? t(language, "nav.roleAdmin") : t(language, "nav.roleMember")}</p></div>
       <Link role="menuitem" href={`/profile/${user.id}`} onClick={() => setOpen(false)} className="block rounded-md px-3 py-2.5 text-sm hover:bg-card">{t(language, "nav.profile")}</Link>
       <Link role="menuitem" href="/account" onClick={() => setOpen(false)} className="block rounded-md px-3 py-2.5 text-sm hover:bg-card">{t(language, "nav.account")}</Link>
       {staff && <Link role="menuitem" href="/admin" onClick={() => setOpen(false)} className="block rounded-md px-3 py-2.5 text-sm hover:bg-card">{t(language, "nav.admin")}</Link>}
