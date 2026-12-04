@@ -9,6 +9,11 @@ export function proxy(request: NextRequest) {
   if (!staging) return NextResponse.next();
   const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow, noarchive", "Vary": "Authorization" };
   if (request.nextUrl.pathname === "/api/health" && ["GET", "HEAD"].includes(request.method)) return NextResponse.next({ headers });
+  // Google OAuth branding requires public legal URLs. Keep this allowlist exact:
+  // no API, upload, account, admin, or other application data is exposed.
+  if (["/privacy", "/terms"].includes(request.nextUrl.pathname) && ["GET", "HEAD"].includes(request.method)) {
+    return NextResponse.next({ headers });
+  }
   const username = process.env.STAGING_AUTH_USERNAME ?? "";
   const password = process.env.STAGING_AUTH_PASSWORD ?? "";
   if (!username || username.includes(":") || password.length < 20) return new NextResponse("Staging chưa được cấu hình bảo vệ.", { status: 503, headers });

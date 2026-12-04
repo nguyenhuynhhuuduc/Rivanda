@@ -143,7 +143,7 @@ for (const remove of [false, true]) test(`DATA-01: cover ${remove ? 'gỡ' : 'th
 });
 
 const gateEnv = { APP_ENV: 'staging', STAGING_AUTH_USERNAME: 'qa-user', STAGING_AUTH_PASSWORD: 'synthetic-gate-password-for-tests' };
-test('staging gate chặn mọi page/API/asset/Server Action trước nghiệp vụ, chỉ health GET/HEAD công khai', () => {
+test('staging gate chặn page/API/asset/Server Action, chỉ health và legal pages GET/HEAD công khai', () => {
   const { proxy } = load('src/proxy.ts', {}, gateEnv);
   for (const pathname of ['/', '/login', '/admin', '/api/photos/x/download', '/uploads/a.jpg', '/_next/static/a.js', '/_next/image?url=x', '/sitemap.xml']) {
     for (const method of ['GET', 'POST']) {
@@ -154,6 +154,10 @@ test('staging gate chặn mọi page/API/asset/Server Action trước nghiệp v
   }
   for (const method of ['GET', 'HEAD']) assert.equal(proxy(new NextRequest('https://qa.invalid/api/health', { method })).headers.get('x-middleware-next'), '1');
   assert.equal(proxy(new NextRequest('https://qa.invalid/api/health', { method: 'POST' })).status, 401);
+  for (const pathname of ['/privacy', '/terms']) {
+    for (const method of ['GET', 'HEAD']) assert.equal(proxy(new NextRequest('https://qa.invalid' + pathname, { method })).headers.get('x-middleware-next'), '1');
+    assert.equal(proxy(new NextRequest('https://qa.invalid' + pathname, { method: 'POST' })).status, 401);
+  }
 });
 
 test('staging gate đúng/sai secret, fail closed, production giữ quyền ứng dụng', () => {

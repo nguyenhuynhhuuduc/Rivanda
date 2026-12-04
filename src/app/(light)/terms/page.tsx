@@ -2,12 +2,11 @@ import { LegalPage } from "@/components/site/LegalPage";
 
 export const metadata = { title: "Điều khoản sử dụng" };
 
-// Bản mẫu: chủ website nên đọc lại và chỉnh cho đúng thực tế.
 export default function TermsPage() {
   return (
     <LegalPage
       title="Điều khoản sử dụng"
-      updated="11/2026"
+      updated="12/2026"
       sections={[
         { heading: "Sử dụng website", body: ["Khi tạo tài khoản và sử dụng website, bạn đồng ý với các điều khoản này. Bạn chịu trách nhiệm giữ bí mật mật khẩu của mình."] },
         { heading: "Bình luận và nội dung bạn gửi", body: [
