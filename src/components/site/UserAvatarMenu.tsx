@@ -15,10 +15,16 @@ function UserIcon() {
 export function UserAvatarMenu({ user, language }: { user: UserMenuUser; language: Language }) {
   const [open, setOpen] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [imageNonce, setImageNonce] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const staff = user.role === "admin";
 
-  useEffect(() => { setImageFailed(false); }, [user.avatarUrl]);
+  useEffect(() => {
+    setImageFailed(false);
+    // Profile saves can retain the same storage URL; force the browser to
+    // revalidate the image when the server sends a refreshed user snapshot.
+    setImageNonce((value) => value + 1);
+  }, [user]);
 
   useEffect(() => {
     if (!open) return;
@@ -34,7 +40,7 @@ export function UserAvatarMenu({ user, language }: { user: UserMenuUser; languag
   return <div ref={ref} className="relative">
     <button type="button" aria-label={user.displayName} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="inline-flex min-h-10 max-w-[180px] items-center gap-2 rounded-full border border-line bg-card/40 px-1.5 py-1 text-sm transition hover:border-fg/40 hover:bg-card">
       <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-card text-fg">
-        {user.avatarUrl && !imageFailed ? <img src={user.avatarUrl} alt="" width={32} height={32} className="h-full w-full object-cover" onError={() => setImageFailed(true)} /> : <UserIcon />}
+        {user.avatarUrl && !imageFailed ? <img key={`${user.avatarUrl}-${imageNonce}`} src={`${user.avatarUrl}${user.avatarUrl.includes("?") ? "&" : "?"}v=${imageNonce}`} alt="" width={32} height={32} className="h-full w-full object-cover" onError={() => setImageFailed(true)} /> : <UserIcon />}
       </span>
       <span className="max-w-[105px] truncate text-left text-sm">{user.displayName}</span>
       <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
