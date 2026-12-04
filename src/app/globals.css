@@ -3,7 +3,9 @@
 @theme inline {
   --font-sans: var(--next-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--next-playfair), Georgia, "Times New Roman", serif;
-  --font-serif: var(--next-dm-serif), Georgia, serif;
+  /* DM Serif Display has no Vietnamese subset; Inter supplies missing glyphs
+     while preserving DM Serif for Latin characters and the existing layout. */
+  --font-serif: var(--next-dm-serif), var(--next-inter), Georgia, serif;
   --font-mono: var(--next-jetbrains), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --color-navy: #172d46;
