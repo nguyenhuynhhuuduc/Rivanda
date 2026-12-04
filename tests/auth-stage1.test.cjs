@@ -196,6 +196,37 @@ test('Resend thiếu cấu hình hoặc trả lỗi auth thì fail closed', asyn
   assert.equal((await rejected.sendMailDetailed('a@example.invalid', 'x', 'y')).status, 'failed');
 });
 
+test('Brevo gửi HTTPS qua adapter chung và không gọi SMTP/Resend', async () => {
+  let request = null;
+  const mail = load('src/lib/mail.ts', {
+    nodemailer: { createTransport: () => { throw new Error('SMTP_SHOULD_NOT_BE_USED'); } },
+  }, {
+    EMAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'synthetic-brevo-key', BREVO_FROM_EMAIL: 'noreply@example.invalid', BREVO_FROM_NAME: 'TheLiems QA',
+  }, {
+    fetch: async (url, init) => { request = { url, init }; return { ok: true, status: 201 }; },
+  });
+  assert.equal(mail.isSmtpConfigured(), true);
+  assert.equal((await mail.sendMailDetailed('member@example.invalid', 'OTP', 'Nội dung thử nghiệm', '<p>OTP</p>')).status, 'sent');
+  assert.equal(request.url, 'https://api.brevo.com/v3/smtp/email');
+  assert.equal(request.init.method, 'POST');
+  assert.equal(request.init.headers['Content-Type'], 'application/json');
+  assert.match(request.init.headers['api-key'], /.+/);
+  const body = JSON.parse(request.init.body);
+  assert.deepEqual(body.sender, { email: 'noreply@example.invalid', name: 'TheLiems QA' });
+  assert.deepEqual(body.to, [{ email: 'member@example.invalid' }]);
+  assert.equal(body.textContent, 'Nội dung thử nghiệm');
+  assert.equal(body.htmlContent, '<p>OTP</p>');
+});
+
+test('Brevo lỗi HTTP xác thực không làm rơi về SMTP', async () => {
+  const mail = load('src/lib/mail.ts', {
+    nodemailer: { createTransport: () => { throw new Error('SMTP_SHOULD_NOT_BE_USED'); } },
+  }, {
+    EMAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'synthetic-brevo-key', BREVO_FROM_EMAIL: 'noreply@example.invalid',
+  }, { fetch: async () => ({ ok: false, status: 401 }) });
+  assert.equal((await mail.sendMailDetailed('member@example.invalid', 'OTP', 'Nội dung thử nghiệm')).status, 'failed');
+});
+
 test('OTP đồng thời chỉ một lần xác minh thành công và email giữ branding TheLiems', () => {
   const otp = load('src/lib/register-otp.ts', {}, { SESSION_SECRET: 'synthetic-session-secret-for-tests-only' });
   const session = otp.createPendingOtpSession({ firstName: 'QA', lastName: '', email: 'qa@example.invalid', passwordHash: 'hash', ip: '203.0.113.10' });

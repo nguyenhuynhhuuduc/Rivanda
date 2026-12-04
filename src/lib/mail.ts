@@ -19,10 +19,17 @@ type ResendConfig = {
   from: string;
 };
 
-function activeProvider(): "smtp" | "resend" | null {
+type BrevoConfig = {
+  apiKey: string;
+  fromEmail: string;
+  fromName: string;
+};
+
+function activeProvider(): "smtp" | "resend" | "brevo" | null {
   const provider = trimmedEnv("EMAIL_PROVIDER").toLowerCase();
   if (!provider || provider === "smtp") return "smtp";
   if (provider === "resend") return "resend";
+  if (provider === "brevo") return "brevo";
   return null;
 }
 
@@ -58,6 +65,14 @@ function readResendConfig(): ResendConfig | null {
   return { apiKey, from };
 }
 
+function readBrevoConfig(): BrevoConfig | null {
+  const apiKey = trimmedEnv("BREVO_API_KEY");
+  const fromEmail = trimmedEnv("BREVO_FROM_EMAIL");
+  const fromName = trimmedEnv("BREVO_FROM_NAME") || "TheLiems";
+  if (!apiKey || !fromEmail || fromEmail.length > 320 || !fromEmail.includes("@") || fromName.length > 100) return null;
+  return { apiKey, fromEmail, fromName };
+}
+
 function smtpErrorCode(error: unknown): "CONFIGURATION" | "NETWORK" | "TLS" | "AUTHENTICATION" | "UNKNOWN" {
   const code = String((error as { code?: string })?.code ?? "").toUpperCase();
   const responseCode = Number((error as { responseCode?: number })?.responseCode ?? 0);
@@ -70,13 +85,16 @@ function smtpErrorCode(error: unknown): "CONFIGURATION" | "NETWORK" | "TLS" | "A
 
 export function mailSenderAddress(): string {
   if (activeProvider() === "resend") return trimmedEnv("RESEND_FROM");
+  if (activeProvider() === "brevo") return trimmedEnv("BREVO_FROM_EMAIL");
   return trimmedEnv("EMAIL_FROM") || trimmedEnv("MAIL_FROM") || trimmedEnv("SMTP_USER");
 }
 
 /** Kept for existing callers; it means the selected mail provider is configured. */
 export function isSmtpConfigured(): boolean {
   const provider = activeProvider();
-  return provider === "smtp" ? readSmtpConfig() !== null : provider === "resend" && readResendConfig() !== null;
+  if (provider === "smtp") return readSmtpConfig() !== null;
+  if (provider === "resend") return readResendConfig() !== null;
+  return provider === "brevo" && readBrevoConfig() !== null;
 }
 
 export type SmtpVerifyResult = { ok: true; code: "OK" } | { ok: false; code: "CONFIGURATION" | "NETWORK" | "TLS" | "AUTHENTICATION" | "UNKNOWN" };
@@ -121,6 +139,32 @@ export async function sendMailDetailed(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ from: config.from, to, subject, text, ...(html ? { html } : {}) }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (response.ok) return { status: "sent" };
+      return { status: response.status === 408 || response.status === 429 || response.status >= 500 ? "unknown" : "failed" };
+    } catch (error) {
+      const code = String((error as { code?: string })?.code ?? "").toUpperCase();
+      return { status: ["ETIMEDOUT", "ESOCKET", "ECONNECTION", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ABORT_ERR"].includes(code) ? "unknown" : "failed" };
+    }
+  }
+  if (provider === "brevo") {
+    const config = readBrevoConfig();
+    if (!config) return { status: "failed" };
+    try {
+      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": config.apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sender: { email: config.fromEmail, name: config.fromName },
+          to: [{ email: to }],
+          subject,
+          textContent: text,
+          ...(html ? { htmlContent: html } : {}),
+        }),
         signal: AbortSignal.timeout(15_000),
       });
       if (response.ok) return { status: "sent" };
