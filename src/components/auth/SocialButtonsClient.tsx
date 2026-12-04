@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import type { Provider } from "@/lib/oauth";
+import type { Language } from "@/lib/i18n";
+import { t, tr } from "@/lib/i18n";
 
 const activeBtnCls =
   "flex w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-bg/70 px-4 py-3 text-sm font-medium text-fg transition hover:border-gold/70 hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-70";
@@ -41,10 +43,12 @@ export function SocialButtonsClient({
   next,
   googleEnabled,
   facebookEnabled,
+  language,
 }: {
   next: string;
   googleEnabled: boolean;
   facebookEnabled: boolean;
+  language: Language;
 }) {
   const [loadingProvider, setLoadingProvider] = useState<Provider | null>(null);
 
@@ -65,7 +69,7 @@ export function SocialButtonsClient({
     <div>
       <div className="my-6 flex items-center gap-4 text-xs text-muted">
         <span className="h-px flex-1 bg-line" />
-        hoặc tiếp tục với
+        {t(language, "auth.continue")}
         <span className="h-px flex-1 bg-line" />
       </div>
 
@@ -79,13 +83,11 @@ export function SocialButtonsClient({
                 type="button"
                 disabled
                 className={disabledBtnCls}
-                aria-label={`Đăng nhập bằng ${label} — chưa được cấu hình`}
+                aria-label={`${language === "en" ? "Continue with" : "Đăng nhập bằng"} ${label} — ${language === "en" ? "not configured" : "chưa được cấu hình"}`}
               >
                 {icon}
-                <span>Đăng nhập bằng {label}</span>
-                <span className="rounded-full border border-line bg-card/80 px-2 py-0.5 text-[11px] font-medium text-muted">
-                  Chưa bật
-                </span>
+                <span>{language === "en" ? "Continue with" : "Đăng nhập bằng"} {label}</span>
+                <span className="rounded-full border border-line bg-card/80 px-2 py-0.5 text-[11px] font-medium text-muted">{language === "en" ? "Unavailable" : "Chưa bật"}</span>
               </button>
             );
           }
@@ -108,7 +110,7 @@ export function SocialButtonsClient({
             >
               {isLoading ? <Spinner /> : icon}
               <span>
-                {isLoading ? `Đang kết nối tới ${label}...` : `Đăng nhập bằng ${label}`}
+                {isLoading ? `${language === "en" ? "Connecting to" : "Đang kết nối tới"} ${label}...` : `${language === "en" ? "Continue with" : "Đăng nhập bằng"} ${label}`}
               </span>
             </a>
           );
@@ -117,7 +119,7 @@ export function SocialButtonsClient({
 
       {anyDisabled && (
         <p className="mt-3 text-center text-xs leading-relaxed text-muted">
-          Một số phương thức chưa được cấu hình khóa OAuth trên máy chủ. Bạn vẫn có thể đăng nhập bằng email.
+          {tr(language, "Một số phương thức chưa được cấu hình khóa OAuth trên máy chủ. Bạn vẫn có thể đăng nhập bằng email.", "Some providers are not configured on the server. You can still log in with email.")}
         </p>
       )}
     </div>

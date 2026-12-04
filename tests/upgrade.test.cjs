@@ -19,6 +19,8 @@ function load(file, mocks = {}, env = {}, globals = {}) {
   const localRequire = id => {
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id === '@/lib/activity') return { logActivity: async () => {} };
+    if (id === '@/lib/i18n-server') return { getLanguage: async () => 'vi' };
+    if (id === '@/lib/i18n') return { t: (_language, key) => key, tr: (_language, key, fallback) => fallback ?? key };
     if (id === './runtime' || id === '@/lib/runtime') return { isQaRuntime: false, runtimeCookieName: name => name };
     if (id === './session-registry' || id === '@/lib/session-registry') return { sessionRegistryEnabled: () => false, newSessionId: () => 'A'.repeat(43), createSessionRecord: async () => {}, validateSessionRecord: async () => true, revokeSession: async () => false, revokeAllSessionsOnConnection: async () => 0 };
     if (id === './auth-persistence' || id === '@/lib/auth-persistence') return { authPersistenceEnabled: () => false, reservePersistentRateLimit: async () => ({ ok: true }) };

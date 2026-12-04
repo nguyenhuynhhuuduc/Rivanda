@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { inputCls } from "./styles";
+import type { Language } from "@/lib/i18n";
 
 type Props = {
   id?: string;
@@ -15,12 +16,13 @@ type Props = {
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
+  language?: Language;
 };
 
 export function PasswordField({
   id,
   name = "password",
-  placeholder = "Mật khẩu",
+  placeholder,
   autoComplete,
   minLength,
   value,
@@ -29,15 +31,19 @@ export function PasswordField({
   disabled,
   invalid,
   describedBy,
+  language = "vi",
 }: Props) {
   const [show, setShow] = useState(false);
   const fieldId = id ?? name;
   const controlled = value !== undefined;
+  const fieldLabel = placeholder ?? (language === "en" ? "Password" : "Mật khẩu");
+  const visibleLabel = language === "en" ? "Show" : "Hiện";
+  const hiddenLabel = language === "en" ? "Hide" : "Ẩn";
 
   return (
     <div className="relative">
       <label className="sr-only" htmlFor={fieldId}>
-        {placeholder}
+        {fieldLabel}
       </label>
       <input
         id={fieldId}
@@ -47,7 +53,7 @@ export function PasswordField({
         minLength={minLength}
         maxLength={128}
         autoComplete={autoComplete}
-        placeholder={placeholder}
+        placeholder={fieldLabel}
         disabled={disabled}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
@@ -59,7 +65,7 @@ export function PasswordField({
         type="button"
         onClick={() => setShow((v) => !v)}
         disabled={disabled}
-        aria-label={show ? `Ẩn ${placeholder.toLowerCase()}` : `Hiện ${placeholder.toLowerCase()}`}
+        aria-label={show ? `${hiddenLabel} ${fieldLabel.toLowerCase()}` : `${visibleLabel} ${fieldLabel.toLowerCase()}`}
         aria-pressed={show}
         className="absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-md text-muted transition hover:text-fg disabled:opacity-50"
       >

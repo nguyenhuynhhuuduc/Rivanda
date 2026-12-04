@@ -23,6 +23,8 @@ import {
   searchPublicMembers,
   type MemberSearchResult,
 } from "@/lib/discovery-community/members";
+import { getLanguage } from "@/lib/i18n-server";
+import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -43,7 +45,7 @@ type Query = {
 
 export default async function DiscoveryPage({ searchParams }: { searchParams: Promise<Query> }) {
   const q = await searchParams;
-  const user = await getCurrentUser();
+  const [user, language] = await Promise.all([getCurrentUser(), getLanguage()]);
   const tab: "posts" | "users" = q.tab === "users" ? "users" : "posts";
   const order = q.order === "popular" ? "popular" : q.order === "following" ? "following" : "newest";
 
@@ -162,24 +164,23 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className={`${styles.shell} ${styles.shellCompact} ${styles.scope}`}>
-      <h1 className="sr-only">Discovery · Cộng đồng</h1>
+      <h1 className="sr-only">Discovery · {t(language, "discovery.members")}</h1>
 
       {!ready && !error && (
         <div role="status" className={styles.empty}>
           <div className={styles.emptyIcon}>
             <DiscoveryIcon name="people" />
           </div>
-          <h2>Discovery chưa khả dụng trên môi trường này</h2>
+          <h2>{t(language, "discovery.unavailable")}</h2>
           <p>
-            Cơ sở dữ liệu cộng đồng chưa được kích hoạt. Nội dung sẽ xuất hiện sau khi môi trường sẵn
-            sàng.
+            {t(language, "discovery.unavailableText")}
           </p>
         </div>
       )}
 
       {ready && (
         <div className={styles.layout}>
-          <aside className={styles.left} aria-label="Không gian Discovery">
+          <aside className={styles.left} aria-label={t(language, "discovery.space")}>
             <div className={styles.panel}>
               <div className={styles.identity}>
                 {user ? (
@@ -187,7 +188,7 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
                     <Avatar name={user.displayName} url={user.avatarUrl} size={46} />
                     <p className={styles.identityName}>{user.displayName}</p>
                     <Link href={`/profile/${user.id}`} className={styles.readMore}>
-                      Xem hồ sơ <DiscoveryIcon name="arrow" />
+                      {t(language, "discovery.profile")} <DiscoveryIcon name="arrow" />
                     </Link>
                   </>
                 ) : (
@@ -195,17 +196,17 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
                     <div className={styles.emptyIcon} style={{ margin: "0 0 .8rem" }}>
                       <DiscoveryIcon name="people" />
                     </div>
-                    <p className={styles.panelHeading}>Chào bạn,</p>
+                    <p className={styles.panelHeading}>{t(language, "discovery.greeting")}</p>
                     <p className={`${styles.small} mt-2`}>
-                      Mỗi góc nhìn đều có một câu chuyện đáng chia sẻ.
+                      {t(language, "discovery.greetingText")}
                     </p>
                     <Link className={styles.readMore} href={login}>
-                      Đăng nhập để kết nối <DiscoveryIcon name="arrow" />
+                      {t(language, "discovery.loginConnect")} <DiscoveryIcon name="arrow" />
                     </Link>
                   </>
                 )}
               </div>
-              <nav aria-label="Điều hướng Discovery" className={styles.nav}>
+              <nav aria-label={t(language, "discovery.space")} className={styles.nav}>
                 <Link
                   href="/discovery"
                   aria-current={
@@ -216,7 +217,7 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
                   className={styles.navLink}
                 >
                   <DiscoveryIcon name="feed" />
-                  Bảng tin
+                  {t(language, "discovery.feed")}
                 </Link>
                 <Link
                   href="/discovery?order=popular"
@@ -224,7 +225,7 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
                   className={styles.navLink}
                 >
                   <DiscoveryIcon name="spark" />
-                  Phổ biến
+                  {t(language, "discovery.popular")}
                 </Link>
                 <Link
                   href="/discovery?tab=users"
@@ -232,7 +233,7 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
                   className={styles.navLink}
                 >
                   <DiscoveryIcon name="people" />
-                  Thành viên
+                  {t(language, "discovery.members")}
                 </Link>
                 <Link
                   href={
@@ -243,21 +244,21 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
                   className={styles.navLink}
                 >
                   <BookmarkIcon className={styles.icon} />
-                  Bài đã lưu
+                  {t(language, "discovery.saved")}
                 </Link>
                 <Link
                   href={user ? "/account/discovery" : discoveryLoginHref("/account/discovery")}
                   className={styles.navLink}
                 >
                   <DiscoveryIcon name="edit" />
-                  Bài của tôi
+                  {t(language, "discovery.mine")}
                 </Link>
               </nav>
             </div>
             <p className={`${styles.desktopOnly} ${styles.small} px-3 pt-5`}>
-              Tôn trọng khác biệt.
+              {t(language, "discovery.respect")}
               <br />
-              Chia sẻ có trách nhiệm.
+              {t(language, "discovery.share")}
             </p>
           </aside>
 
@@ -272,6 +273,7 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
               loggedIn={!!user}
               activeTab={tab}
               variant="top"
+              language={language}
             />
 
             {!error && tab === "posts" && (
@@ -284,6 +286,7 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
                 loginHref={login}
                 topics={topics}
                 initialUsage={initialUsage}
+                language={language}
               />
             )}
 

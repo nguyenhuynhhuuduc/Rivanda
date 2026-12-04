@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PasswordField } from "./PasswordField";
 import { inputCls, linkCls, primaryBtnCls } from "./styles";
+import type { Language } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -24,7 +26,7 @@ async function readJson<T>(response: Response): Promise<T | null> {
   }
 }
 
-export function RegisterForm({ next, initialError }: { next: string; initialError?: string }) {
+export function RegisterForm({ next, initialError, language }: { next: string; initialError?: string; language: Language }) {
   const router = useRouter();
 
   // Bước 1: thông tin tài khoản
@@ -73,21 +75,21 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
   const trimmedEmail = email.trim().toLowerCase();
 
   const fieldErrors = {
-    firstName: !trimmedFirst ? "Vui lòng nhập tên của bạn." : "",
-    email: !EMAIL_RE.test(trimmedEmail) ? "Địa chỉ email chưa đúng định dạng." : "",
+    firstName: !trimmedFirst ? tr(language, "Vui lòng nhập tên của bạn.", "Please enter your first name.") : "",
+    email: !EMAIL_RE.test(trimmedEmail) ? tr(language, "Địa chỉ email chưa đúng định dạng.", "Enter a valid email address.") : "",
     password:
       password.length < 8
-        ? "Mật khẩu cần tối thiểu 8 ký tự."
+        ? tr(language, "Mật khẩu cần tối thiểu 8 ký tự.", "Password must be at least 8 characters.")
         : password.length > 128
-          ? "Mật khẩu tối đa 128 ký tự."
+          ? tr(language, "Mật khẩu tối đa 128 ký tự.", "Password must be at most 128 characters.")
           : "",
     confirmPassword:
       !confirmPassword
-        ? "Vui lòng nhập lại mật khẩu."
+        ? tr(language, "Vui lòng nhập lại mật khẩu.", "Please confirm your password.")
         : confirmPassword !== password
-          ? "Mật khẩu nhập lại chưa khớp."
+          ? tr(language, "Mật khẩu nhập lại chưa khớp.", "Passwords do not match.")
           : "",
-    agree: !agree ? "Bạn cần đồng ý với điều khoản và chính sách để tiếp tục." : "",
+    agree: !agree ? tr(language, "Bạn cần đồng ý với điều khoản và chính sách để tiếp tục.", "Accept the terms and privacy policy to continue.") : "",
   };
 
   const isDetailsValid =
@@ -138,7 +140,7 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
         if (typeof data.retryAfterSeconds === "number" && data.retryAfterSeconds > 0) {
           setResendLeft(data.retryAfterSeconds);
         }
-        setServerError(data.error || "Chưa thể gửi mã xác thực lúc này.");
+        setServerError(data.error || tr(language, "Chưa thể gửi mã xác thực lúc này.", "Unable to send a verification code right now."));
         return;
       }
 
@@ -151,11 +153,11 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
       setStep("otp");
       setStatusMessage(
         isResend
-          ? "Đã gửi mã xác thực mới. Mã cũ trước đó đã hết hiệu lực."
-          : "Mã xác thực 6 chữ số đã được gửi tới email của bạn.",
+          ? tr(language, "Đã gửi mã xác thực mới. Mã cũ trước đó đã hết hiệu lực.", "A new verification code was sent. The previous code is no longer valid.")
+          : tr(language, "Mã xác thực 6 chữ số đã được gửi tới email của bạn.", "A 6-digit verification code was sent to your email."),
       );
     } catch {
-      setServerError("Không thể kết nối máy chủ để gửi mã xác thực. Vui lòng thử lại.");
+      setServerError(tr(language, "Không thể kết nối máy chủ để gửi mã xác thực. Vui lòng thử lại.", "Could not reach the server to send the verification code. Try again."));
     } finally {
       setSending(false);
     }
@@ -172,15 +174,15 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
     setStatusMessage("");
 
     if (otp.length !== 6) {
-      setServerError("Vui lòng nhập đủ 6 chữ số của mã xác thực.");
+      setServerError(tr(language, "Vui lòng nhập đủ 6 chữ số của mã xác thực.", "Enter all 6 digits of the verification code."));
       return;
     }
     if (expiresLeft <= 0) {
-      setServerError("Mã xác thực đã hết hạn. Vui lòng nhấn Gửi lại mã.");
+      setServerError(tr(language, "Mã xác thực đã hết hạn. Vui lòng nhấn Gửi lại mã.", "The verification code expired. Request a new code."));
       return;
     }
     if (sessionLocked) {
-      setServerError("Phiên xác thực đã bị khóa do nhập sai quá nhiều lần. Hãy nhấn Gửi lại mã.");
+      setServerError(tr(language, "Phiên xác thực đã bị khóa do nhập sai quá nhiều lần. Hãy nhấn Gửi lại mã.", "This verification session is locked after too many attempts. Request a new code."));
       return;
     }
 
@@ -207,14 +209,14 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
 
       if (!res.ok || !data.ok) {
         if (data.locked) setSessionLocked(true);
-        setServerError(data.error || "Mã xác thực không hợp lệ.");
+        setServerError(data.error || tr(language, "Mã xác thực không hợp lệ.", "The verification code is invalid."));
         return;
       }
 
       router.push(data.redirectTo || next || "/");
       router.refresh();
     } catch {
-      setServerError("Không thể kết nối máy chủ để xác thực mã. Vui lòng thử lại.");
+      setServerError(tr(language, "Không thể kết nối máy chủ để xác thực mã. Vui lòng thử lại.", "Could not reach the server to verify the code. Try again."));
     } finally {
       setVerifying(false);
     }
@@ -227,7 +229,7 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
         <div className="rounded-2xl border border-gold/35 bg-card/60 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-link">
-              Xác thực email · Bước 2/2
+              {language === "en" ? "Email verification · Step 2/2" : "Xác thực email · Bước 2/2"}
             </span>
             <span
               className={`font-mono text-xs font-semibold ${
@@ -235,18 +237,18 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
               }`}
               aria-live="polite"
             >
-              {expired ? "Mã đã hết hạn" : `Hiệu lực ${formatCountdown(expiresLeft)}`}
+              {expired ? (language === "en" ? "Code expired" : "Mã đã hết hạn") : `${language === "en" ? "Valid for" : "Hiệu lực"} ${formatCountdown(expiresLeft)}`}
             </span>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Nhập mã xác thực 6 chữ số đã gửi tới{" "}
-            <strong className="font-semibold text-fg">{maskedEmail}</strong> để hoàn tất tạo tài khoản.
+            {language === "en" ? "Enter the 6-digit code sent to" : "Nhập mã xác thực 6 chữ số đã gửi tới"}{" "}
+            <strong className="font-semibold text-fg">{maskedEmail}</strong> {language === "en" ? "to finish creating your account." : "để hoàn tất tạo tài khoản."}
           </p>
         </div>
 
         <div>
           <label htmlFor="register-otp" className="mb-1.5 block text-xs font-semibold text-fg">
-            Mã xác thực OTP (6 chữ số)
+            {language === "en" ? "OTP verification code (6 digits)" : "Mã xác thực OTP (6 chữ số)"}
           </label>
           <input
             id="register-otp"
@@ -285,7 +287,7 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
           disabled={verifying || sending || otp.length !== 6 || expired || sessionLocked}
           className={primaryBtnCls}
         >
-          {verifying ? "Đang xác thực & tạo tài khoản..." : "Xác thực & tạo tài khoản"}
+          {verifying ? (language === "en" ? "Verifying & creating account..." : "Đang xác thực & tạo tài khoản...") : (language === "en" ? "Verify & create account" : "Xác thực & tạo tài khoản")}
         </button>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-sm">
@@ -296,10 +298,10 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
             className="font-medium text-link underline underline-offset-4 transition hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
           >
             {sending
-              ? "Đang gửi lại mã..."
+              ? (language === "en" ? "Sending a new code..." : "Đang gửi lại mã...")
               : resendLeft > 0
-                ? `Gửi lại mã (${resendLeft}s)`
-                : "Gửi lại mã xác thực"}
+                ? `${language === "en" ? "Resend code" : "Gửi lại mã"} (${resendLeft}s)`
+                : (language === "en" ? "Resend verification code" : "Gửi lại mã xác thực")}
           </button>
 
           <button
@@ -313,7 +315,7 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
             }}
             className="text-muted underline underline-offset-4 transition hover:text-fg disabled:opacity-50"
           >
-            Chỉnh sửa thông tin
+            {language === "en" ? "Edit details" : "Chỉnh sửa thông tin"}
           </button>
         </div>
       </form>
@@ -325,14 +327,14 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className="sr-only" htmlFor="lastName">
-            Họ
+            {language === "en" ? "Last name" : "Họ"}
           </label>
           <input
             id="lastName"
             name="lastName"
             maxLength={60}
             autoComplete="family-name"
-            placeholder="Họ"
+            placeholder={language === "en" ? "Last name" : "Họ"}
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
             disabled={sending}
@@ -341,7 +343,7 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
         </div>
         <div>
           <label className="sr-only" htmlFor="firstName">
-            Tên
+            {language === "en" ? "First name" : "Tên"}
           </label>
           <input
             id="firstName"
@@ -349,7 +351,7 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
             required
             maxLength={60}
             autoComplete="given-name"
-            placeholder="Tên"
+            placeholder={language === "en" ? "First name" : "Tên"}
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
             onBlur={() => setTouched((t) => ({ ...t, firstName: true }))}
@@ -397,10 +399,11 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
         <PasswordField
           id="password"
           name="password"
-          placeholder="Mật khẩu (tối thiểu 8 ký tự)"
+          placeholder={language === "en" ? "Password (at least 8 characters)" : "Mật khẩu (tối thiểu 8 ký tự)"}
           autoComplete="new-password"
           minLength={8}
           value={password}
+          language={language}
           onChange={(val) => setPassword(val)}
           onBlur={() => setTouched((t) => ({ ...t, password: true }))}
           disabled={sending}
@@ -418,10 +421,11 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
         <PasswordField
           id="confirmPassword"
           name="confirmPassword"
-          placeholder="Nhập lại mật khẩu"
+          placeholder={language === "en" ? "Confirm password" : "Nhập lại mật khẩu"}
           autoComplete="new-password"
           minLength={8}
           value={confirmPassword}
+          language={language}
           onChange={(val) => setConfirmPassword(val)}
           onBlur={() => setTouched((t) => ({ ...t, confirmPassword: true }))}
           disabled={sending}
@@ -450,23 +454,23 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
             className="mt-1 h-4 w-4 shrink-0 rounded accent-[#b58b57]"
           />
           <span className="min-w-0 flex-1">
-            Tôi đồng ý với{" "}
+              {language === "en" ? "I agree to the" : "Tôi đồng ý với"}{" "}
             <a
               href="/terms"
               target="_blank"
               rel="noopener noreferrer"
               className={linkCls}
             >
-              điều khoản sử dụng
+              {language === "en" ? "terms of use" : "điều khoản sử dụng"}
             </a>{" "}
-            và{" "}
+            {language === "en" ? "and" : "và"}{" "}
             <a
               href="/privacy"
               target="_blank"
               rel="noopener noreferrer"
               className={linkCls}
             >
-              chính sách quyền riêng tư
+              {language === "en" ? "privacy policy" : "chính sách quyền riêng tư"}
             </a>
           </span>
         </label>
@@ -486,7 +490,7 @@ export function RegisterForm({ next, initialError }: { next: string; initialErro
         disabled={sending || !isDetailsValid}
         className={primaryBtnCls}
       >
-        {sending ? "Đang gửi mã xác thực..." : "Gửi mã xác thực"}
+        {sending ? (language === "en" ? "Sending verification code..." : "Đang gửi mã xác thực...") : (language === "en" ? "Send verification code" : "Gửi mã xác thực")}
       </button>
     </form>
   );

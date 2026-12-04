@@ -32,7 +32,7 @@ export default async function RegisterPage({
           Đăng nhập
         </Link>
       </p>
-      <RegisterForm next={next} initialError={errorMessage(sp.error)} />
+      <RegisterForm next={next} initialError={errorMessage(sp.error)} language={language} />
       <SocialButtons next={next} />
     </AuthShell>
   );

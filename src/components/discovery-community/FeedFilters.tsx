@@ -7,6 +7,8 @@ import type { Topic } from "@/lib/discovery-community/model";
 import type { MemberSearchResult } from "@/lib/discovery-community/members";
 import { DiscoveryIcon } from "./DiscoveryUI";
 import styles from "./Discovery.module.css";
+import type { Language } from "@/lib/i18n";
+import { t, tr } from "@/lib/i18n";
 
 type SearchScope = "posts" | "users";
 
@@ -18,6 +20,7 @@ export function FeedFilters({
   author,
   activeTab = "posts",
   variant = "top",
+  language = "vi",
 }: {
   topics: Topic[];
   order: string;
@@ -27,6 +30,7 @@ export function FeedFilters({
   loggedIn: boolean;
   activeTab?: SearchScope;
   variant?: "top" | "sidebar";
+  language?: Language;
 }) {
   const isTop = variant === "top";
   const [open, setOpen] = useState(false);
@@ -89,7 +93,7 @@ export function FeedFilters({
   return (
     <section
       className={`${styles.panel} ${isTop ? styles.explorerTop : styles.panelBody}`}
-      aria-label="Khám phá cộng đồng"
+      aria-label={t(language, "discovery.explore")}
     >
       <button
         type="button"
@@ -104,7 +108,7 @@ export function FeedFilters({
       >
         <span className="flex items-center gap-2">
           <DiscoveryIcon name="search" />
-          Khám phá cộng đồng{q || topic ? " · Đang lọc" : ""}
+          {t(language, "discovery.explore")}{q || topic ? (language === "en" ? " · Filtering" : " · Đang lọc") : ""}
         </span>
         <span aria-hidden="true">{open ? "−" : "＋"}</span>
       </button>
@@ -125,7 +129,7 @@ export function FeedFilters({
                 : `${styles.panelHeading} hidden min-[1100px]:mb-4 min-[1100px]:block`
             }
           >
-            Khám phá cộng đồng
+            {t(language, "discovery.explore")}
           </h2>
 
           <div
@@ -141,7 +145,7 @@ export function FeedFilters({
               className={styles.searchTab}
             >
               <DiscoveryIcon name="feed" />
-              Bài viết
+              {t(language, "discovery.posts")}
             </button>
             <button
               type="button"
@@ -151,7 +155,7 @@ export function FeedFilters({
               className={styles.searchTab}
             >
               <DiscoveryIcon name="people" />
-              Thành viên
+              {t(language, "discovery.members")}
             </button>
           </div>
         </div>
@@ -164,7 +168,7 @@ export function FeedFilters({
             <div className={isTop ? styles.explorerPostsRow : "space-y-4"}>
               <div className="min-w-0">
                 <label htmlFor="discovery-filter-q" className={styles.fieldLabel}>
-                  Nội dung hoặc hashtag
+                  {t(language, "discovery.contentOrHash")}
                 </label>
                 <div className={styles.searchInputWrap}>
                   <input
@@ -174,7 +178,7 @@ export function FeedFilters({
                     value={postQuery}
                     onChange={(e) => setPostQuery(e.target.value)}
                     className={styles.searchInput}
-                    placeholder="Tìm câu chuyện, hashtag…"
+                    placeholder={t(language, "discovery.searchStories")}
                   />
                   {postQuery && (
                     <button
@@ -191,7 +195,7 @@ export function FeedFilters({
 
               <div className="min-w-0">
                 <label htmlFor="discovery-filter-topic" className={styles.fieldLabel}>
-                  Chủ đề
+                  {t(language, "discovery.topic")}
                 </label>
                 <select
                   id="discovery-filter-topic"
@@ -199,7 +203,7 @@ export function FeedFilters({
                   defaultValue={topic ?? ""}
                   className={styles.searchSelect}
                 >
-                  <option value="">Tất cả chủ đề</option>
+                  <option value="">{t(language, "discovery.allTopics")}</option>
                   {topics.map((t) => (
                     <option key={t.id} value={t.slug}>
                       {t.name}
@@ -213,7 +217,7 @@ export function FeedFilters({
                 className={`${styles.primary} ${isTop ? styles.explorerSubmit : "w-full"}`}
               >
                 <DiscoveryIcon name="search" />
-                Tìm kiếm
+                {t(language, "discovery.search")}
               </button>
             </div>
 
@@ -223,7 +227,7 @@ export function FeedFilters({
                   href="/discovery"
                   className="text-xs text-link underline underline-offset-4"
                 >
-                  Xóa bộ lọc
+                  {t(language, "discovery.clearFilters")}
                 </Link>
               </div>
             )}

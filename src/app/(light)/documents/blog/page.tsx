@@ -4,6 +4,8 @@ import { btnOutline, btnPrimary, Chip, Container, Eyebrow, Pagination } from "@/
 import { listBlogEntries } from "@/lib/blog-list";
 import { blogFoundationReady, getBlogTagBySlug, listBlogTopics, type BlogSort } from "@/lib/blog-read";
 import { getCurrentUser } from "@/lib/auth";
+import { getLanguage } from "@/lib/i18n-server";
+import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -24,11 +26,12 @@ export default async function BlogPage({
   const tag = typeof sp.tag === "string" && sp.tag.length <= 60 ? sp.tag.trim().toLowerCase() : "";
   const sort: BlogSort = sp.sort === "popular" ? "popular" : "newest";
 
-  const [ready, topics, user, activeTag] = await Promise.all([
+  const [ready, topics, user, activeTag, language] = await Promise.all([
     blogFoundationReady(),
     listBlogTopics(),
     getCurrentUser(),
     tag ? getBlogTagBySlug(tag) : Promise.resolve(null),
+    getLanguage(),
   ]);
 
   const rawPage = typeof sp.page === "string" ? Number.parseInt(sp.page, 10) : 1;
@@ -77,11 +80,11 @@ export default async function BlogPage({
     <Container className="py-10 sm:py-14">
       <div className="flex items-center justify-between gap-4">
         <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-muted transition hover:text-fg">
-          ← Trang chủ
+          ← {t(language, "blog.home")}
         </Link>
         {ready && user && (
           <Link href={manageHref} className="text-sm font-medium text-link underline-offset-4 hover:underline">
-            {user.role === "admin" ? "Quản trị Blog" : "Bài viết của tôi"}
+            {user.role === "admin" ? t(language, "blog.manage") : t(language, "blog.mine")}
           </Link>
         )}
       </div>
@@ -91,10 +94,10 @@ export default async function BlogPage({
         <div className="max-w-2xl">
           <Eyebrow>TheLiems Journal · Blog</Eyebrow>
           <h1 className="mt-3 font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-            Blog &amp; Chia sẻ
+            {t(language, "blog.title")}
           </h1>
           <p className="mt-3.5 font-serif text-lg leading-relaxed text-muted sm:text-xl">
-            Không gian lưu giữ trải nghiệm du lịch, ẩm thực, lối sống, làm đẹp và sức khỏe từ cộng đồng TheLiems.
+            {t(language, "blog.subtitle")}
           </p>
         </div>
 
@@ -105,11 +108,11 @@ export default async function BlogPage({
                 <path d="M12 20h9" />
                 <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
               </svg>
-              <span>{user ? "Viết bài mới" : "Đăng nhập để viết Blog"}</span>
+              <span>{user ? t(language, "blog.write") : t(language, "blog.loginWrite")}</span>
             </Link>
             {user?.role === "admin" && (
               <Link href="/admin/blog/topics" className={btnOutline}>
-                Quản lý chủ đề
+                {t(language, "blog.topics")}
               </Link>
             )}
           </div>
@@ -118,12 +121,12 @@ export default async function BlogPage({
 
       {!ready && (
         <p role="status" className="mt-6 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-fg">
-          Chủ đề và đăng bài của thành viên đang khóa: migration 006 chưa sẵn sàng. Bài Blog cũ vẫn được giữ nguyên.
+          {t(language, "blog.locked")}
         </p>
       )}
 
       {/* Search & Sort Controls */}
-      <section aria-label="Tìm kiếm và lọc bài viết" className="mt-7 rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5">
+      <section aria-label={t(language, "blog.search")} className="mt-7 rounded-2xl border border-line bg-surface p-4 shadow-xs sm:p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <form action="/documents/blog" className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row">
             {topic && <input type="hidden" name="topic" value={topic} />}
@@ -131,7 +134,7 @@ export default async function BlogPage({
             {sort === "popular" && <input type="hidden" name="sort" value="popular" />}
 
             <div className="relative min-w-0 flex-1">
-              <label htmlFor="blog-q" className="sr-only">Tìm bài viết Blog</label>
+              <label htmlFor="blog-q" className="sr-only">{t(language, "blog.search")}</label>
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -150,7 +153,7 @@ export default async function BlogPage({
                 name="q"
                 defaultValue={q}
                 maxLength={80}
-                placeholder="Tìm bài viết theo tiêu đề hoặc mô tả..."
+                placeholder={t(language, "blog.searchPlaceholder")}
                 className="w-full rounded-xl border border-line bg-bg py-2.5 pr-4 pl-10 text-sm text-fg placeholder:text-muted outline-none transition focus:border-gold sm:text-[15px]"
               />
             </div>
@@ -159,12 +162,12 @@ export default async function BlogPage({
               type="submit"
               className="inline-flex shrink-0 items-center justify-center rounded-xl bg-accent px-5 py-2.5 text-sm font-medium text-accent-fg transition hover:opacity-90"
             >
-              Tìm kiếm
+              {t(language, "blog.searchAction")}
             </button>
           </form>
 
           {/* Sort Pills */}
-          <div role="group" aria-label="Sắp xếp bài viết" className="flex shrink-0 items-center gap-1.5 self-start rounded-xl border border-line bg-bg p-1 lg:self-auto">
+          <div role="group" aria-label={t(language, "journey.sort")} className="flex shrink-0 items-center gap-1.5 self-start rounded-xl border border-line bg-bg p-1 lg:self-auto">
             <Link
               href={buildHref({ sort: "newest", page: 1 })}
               aria-current={sort === "newest" ? "true" : undefined}
@@ -172,7 +175,7 @@ export default async function BlogPage({
                 sort === "newest" ? "bg-accent text-accent-fg shadow-xs" : "text-muted hover:text-fg"
               }`}
             >
-              Mới nhất
+              {t(language, "blog.newest")}
             </Link>
             <Link
               href={buildHref({ sort: "popular", page: 1 })}
@@ -181,16 +184,16 @@ export default async function BlogPage({
                 sort === "popular" ? "bg-accent text-accent-fg shadow-xs" : "text-muted hover:text-fg"
               }`}
             >
-              Xem nhiều
+              {t(language, "blog.popular")}
             </Link>
           </div>
         </div>
 
         {/* Dynamic Blog Topics Chips (from DB blog_topics) */}
         {ready && topics.length > 0 && (
-          <nav aria-label="Chủ đề Blog" className="mt-4 flex flex-wrap items-center gap-2 border-t border-line/70 pt-4">
+          <nav aria-label={t(language, "blog.topics")} className="mt-4 flex flex-wrap items-center gap-2 border-t border-line/70 pt-4">
             <Chip href={buildHref({ topic: "", page: 1 })} active={!topic}>
-              Tất cả chủ đề
+              {t(language, "blog.allTopics")}
             </Chip>
             {topics.map((t) => (
               <Chip key={t.id} href={buildHref({ topic: t.slug, page: 1 })} active={topic === t.slug}>
@@ -206,7 +209,7 @@ export default async function BlogPage({
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-card/50 px-4 py-3 text-sm">
           <div className="flex flex-wrap items-center gap-2 text-muted">
             <span>
-              Tìm thấy <strong className="font-semibold text-fg">{total}</strong> bài viết
+              {t(language, "blog.found")} <strong className="font-semibold text-fg">{total}</strong> {t(language, "blog.posts")}
             </span>
             {activeTopicObj && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 text-xs font-medium text-link">
@@ -228,7 +231,7 @@ export default async function BlogPage({
             )}
           </div>
           <Link href="/documents/blog" className="text-xs font-medium text-link underline-offset-4 hover:underline sm:text-sm">
-            Xóa tất cả bộ lọc
+            {t(language, "blog.clearFilters")}
           </Link>
         </div>
       )}

@@ -11,6 +11,8 @@ import { Composer } from "./Composer";
 import { DiscoveryIcon } from "./DiscoveryUI";
 import { StorageMeterView, type StorageUsageData } from "./StorageMeterView";
 import styles from "./Discovery.module.css";
+import type { Language } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 
 type Viewer = {
   id: string;
@@ -52,12 +54,15 @@ export function CreatePostModal({
   loginHref,
   topics,
   initialUsage,
+  language,
 }: {
   user: Viewer | null;
   loginHref: string;
   topics: Topic[];
   initialUsage: StorageUsageData | null;
+  language?: Language;
 }) {
+  const locale = language ?? "vi";
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -158,16 +163,16 @@ export function CreatePostModal({
               className={`${styles.composePrompt} w-full text-left`}
             >
               <Avatar name={user.displayName} url={user.avatarUrl} size={42} />
-              <span className={styles.composeInput}>Bạn muốn chia sẻ điều gì hôm nay?</span>
+              <span className={styles.composeInput}>{t(locale, "discovery.compose")}</span>
             </button>
             <div className={styles.composeBottom}>
               <span className={styles.composeHint}>
                 <DiscoveryIcon name="image" />
-                Status, bài viết &amp; khoảnh khắc
+                {t(locale, "discovery.composeHint")}
               </span>
               <button type="button" onClick={handleOpen} className={styles.primary}>
                 <DiscoveryIcon name="edit" />
-                Tạo bài viết
+                {t(locale, "discovery.createPost")}
               </button>
             </div>
           </>

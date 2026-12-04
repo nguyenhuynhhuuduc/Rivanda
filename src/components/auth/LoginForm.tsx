@@ -5,8 +5,10 @@ import { useActionState } from "react";
 import { loginAction, type AuthState } from "@/app/(auth)/actions";
 import { PasswordField } from "./PasswordField";
 import { inputCls, linkCls, primaryBtnCls } from "./styles";
+import type { Language } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 
-export function LoginForm({ next, initialError }: { next: string; initialError?: string }) {
+export function LoginForm({ next, initialError, language }: { next: string; initialError?: string; language: Language }) {
   const [state, action, pending] = useActionState<AuthState, FormData>(loginAction, {});
   const error = state.error ?? initialError;
 
@@ -23,15 +25,15 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
           required
           maxLength={255}
           autoComplete="email"
-          placeholder="Email"
+          placeholder={t(language, "auth.email")}
           defaultValue={state.values?.email}
           className={inputCls}
         />
       </div>
 
-      <PasswordField autoComplete="current-password" />
+      <PasswordField autoComplete="current-password" language={language} />
       <p className="text-right text-sm">
-        <Link href="/forgot-password" className={linkCls}>Quên mật khẩu?</Link>
+        <Link href="/forgot-password" className={linkCls}>{t(language, "auth.forgot")}</Link>
       </p>
 
       {error && (
@@ -41,13 +43,13 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
       )}
 
       <button disabled={pending} className={primaryBtnCls}>
-        {pending ? "Đang đăng nhập..." : "Đăng nhập"}
+        {pending ? t(language, "auth.loggingIn") : t(language, "auth.loginTitle")}
       </button>
 
       <p className="text-center text-sm text-muted">
-        Chưa có tài khoản?{" "}
+        {t(language, "auth.noAccount")} {" "}
         <Link href={`/register?next=${encodeURIComponent(next)}`} className={linkCls}>
-          Đăng ký
+          {t(language, "nav.register")}
         </Link>
       </p>
     </form>

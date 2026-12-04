@@ -27,7 +27,7 @@ export default async function LoginPage({
       <h1 className="font-display text-4xl font-bold tracking-tight">{t(language, "auth.loginTitle")}</h1>
       <p className="mb-8 mt-3 text-sm text-muted">{t(language, "auth.loginIntro")}</p>
       {sp.reset && <p role="status" className="mb-4 text-sm text-success">{t(language, "auth.resetDone")}</p>}
-      <LoginForm next={next} initialError={errorMessage(sp.error)} />
+      <LoginForm next={next} initialError={errorMessage(sp.error)} language={language} />
       <SocialButtons next={next} />
     </AuthShell>
   );
