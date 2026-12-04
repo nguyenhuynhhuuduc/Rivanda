@@ -6,6 +6,8 @@ import { btnOutline, btnPrimary, Container, inputCls } from "@/components/ui/kit
 import { ImageCropModal, type CropSpec } from "@/components/upload/ImageCropModal";
 import { FounderIdCard } from "./FounderIdCard";
 import styles from "./FounderPage.module.css";
+import type { Language } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
 
 const MAX_SOURCE_IMAGE_BYTES = 15 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -25,6 +27,7 @@ type Props = {
   initialAvatarUrl: string | null;
   siteName: string;
   isAdmin: boolean;
+  language?: Language;
 };
 
 export function FounderInteractiveHero({
@@ -32,6 +35,7 @@ export function FounderInteractiveHero({
   initialAvatarUrl,
   siteName,
   isAdmin,
+  language = "vi",
 }: Props) {
   const router = useRouter();
   const [displayName, setDisplayName] = useState(initialDisplayName);
@@ -84,11 +88,11 @@ export function FounderInteractiveHero({
     e.currentTarget.value = "";
     if (!file) return;
     if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      setFeedback({ kind: "err", text: "Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP." });
+      setFeedback({ kind: "err", text: tr(language, "Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.", "Only JPG, PNG or WebP images are supported.") });
       return;
     }
     if (file.size < 1 || file.size > MAX_SOURCE_IMAGE_BYTES) {
-      setFeedback({ kind: "err", text: "Ảnh nguồn vượt quá dung lượng tối đa 15MB trước khi cắt." });
+      setFeedback({ kind: "err", text: tr(language, "Ảnh nguồn vượt quá dung lượng tối đa 15MB trước khi cắt.", "The source image must be 15MB or smaller before cropping.") });
       return;
     }
     setFeedback(null);
@@ -117,7 +121,7 @@ export function FounderInteractiveHero({
     setLoadingCropSource(true);
     try {
       const res = await fetch(avatarUrl);
-      if (!res.ok) throw new Error("Không tải được ảnh hiện tại để chỉnh sửa.");
+      if (!res.ok) throw new Error("load");
       const blob = await res.blob();
       const mime = ALLOWED_IMAGE_TYPES.has(blob.type) ? blob.type : "image/webp";
       const ext = mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp";
@@ -125,7 +129,7 @@ export function FounderInteractiveHero({
       setLastSourceFile(existingFile);
       setPendingCropFile(existingFile);
     } catch {
-      setFeedback({ kind: "err", text: "Không thể mở ảnh hiện tại để chỉnh sửa. Hãy chọn ảnh từ thiết bị." });
+      setFeedback({ kind: "err", text: tr(language, "Không thể mở ảnh hiện tại để chỉnh sửa. Hãy chọn ảnh từ thiết bị.", "We could not open the current image. Choose an image from your device.") });
     } finally {
       setLoadingCropSource(false);
     }
@@ -135,7 +139,7 @@ export function FounderInteractiveHero({
     e.preventDefault();
     const cleanName = draftName.trim();
     if (!cleanName || cleanName.length > 80) {
-      setFeedback({ kind: "err", text: "Tên hiển thị phải từ 1 đến 80 ký tự." });
+      setFeedback({ kind: "err", text: tr(language, "Tên hiển thị phải từ 1 đến 80 ký tự.", "Display name must be between 1 and 80 characters.") });
       return;
     }
 
@@ -157,7 +161,7 @@ export function FounderInteractiveHero({
         error?: string;
       };
       if (!res.ok) {
-        setFeedback({ kind: "err", text: data.error || "Không thể lưu thay đổi." });
+        setFeedback({ kind: "err", text: data.error || tr(language, "Không thể lưu thay đổi.", "Could not save changes.") });
         return;
       }
 
@@ -169,10 +173,10 @@ export function FounderInteractiveHero({
       setLastSourceFile(null);
       setPendingCropFile(null);
       setRemoveAvatar(false);
-      setFeedback({ kind: "ok", text: "Đã cập nhật tên và ảnh thẻ Founder." });
+      setFeedback({ kind: "ok", text: tr(language, "Đã cập nhật tên và ảnh thẻ Founder.", "Founder name and portrait updated.") });
       router.refresh();
     } catch {
-      setFeedback({ kind: "err", text: "Lỗi kết nối khi lưu thay đổi." });
+      setFeedback({ kind: "err", text: tr(language, "Lỗi kết nối khi lưu thay đổi.", "A connection error occurred while saving.") });
     } finally {
       setSaving(false);
     }
@@ -202,7 +206,7 @@ export function FounderInteractiveHero({
             </div>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-              Xây dựng, quản trị và phát triển các sản phẩm công nghệ; yêu thích Linux, nhiếp ảnh và khám phá những công nghệ mới.
+              {tr(language, "Xây dựng, quản trị và phát triển các sản phẩm công nghệ; yêu thích Linux, nhiếp ảnh và khám phá những công nghệ mới.", "Building, running and growing technology products; passionate about Linux, photography and new technology.")}
             </p>
 
             {/* Khối Học vấn nổi bật lấy cảm hứng depth-card của mẫu nhưng theo bảng màu Rivanda */}
@@ -216,11 +220,11 @@ export function FounderInteractiveHero({
                     </svg>
                   </span>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Học vấn</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{tr(language, "Học vấn", "Education")}</p>
                     <p className="mt-0.5 text-sm font-semibold text-fg">Đại học Cần Thơ</p>
                   </div>
                 </div>
-                <p className="mt-2.5 text-xs leading-relaxed text-muted">Đã tốt nghiệp chương trình đại học chính quy.</p>
+                <p className="mt-2.5 text-xs leading-relaxed text-muted">{tr(language, "Đã tốt nghiệp chương trình đại học chính quy.", "Completed a full-time university degree.")}</p>
               </div>
 
               <div className="rounded-2xl border border-line bg-surface/90 p-4 shadow-xs backdrop-blur-xs">
@@ -232,7 +236,7 @@ export function FounderInteractiveHero({
                     </svg>
                   </span>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Đơn vị đào tạo</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{tr(language, "Đơn vị đào tạo", "Institution")}</p>
                     <p className="mt-0.5 text-sm font-semibold text-fg">Trường CNTT &amp; Truyền thông</p>
                   </div>
                 </div>
@@ -249,7 +253,7 @@ export function FounderInteractiveHero({
                 Let&apos;s Connect
               </a>
               <a href="#skills" className={btnOutline}>
-                Khám phá kỹ năng
+                {tr(language, "Khám phá kỹ năng", "Explore skills")}
               </a>
               {isAdmin && (
                 <button
@@ -261,7 +265,7 @@ export function FounderInteractiveHero({
                     <path d="M12 20h9" />
                     <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                   </svg>
-                  <span>Chỉnh sửa ảnh &amp; tên</span>
+                  <span>{tr(language, "Chỉnh sửa ảnh & tên", "Edit portrait & name")}</span>
                 </button>
               )}
             </div>
@@ -271,22 +275,22 @@ export function FounderInteractiveHero({
               <form
                 onSubmit={handleSave}
                 className="mt-6 max-w-xl space-y-4 rounded-2xl border border-gold/50 bg-surface p-5 shadow-md"
-                aria-label="Chỉnh sửa thông tin thẻ Founder"
+                aria-label={tr(language, "Chỉnh sửa thông tin thẻ Founder", "Edit Founder card")}
               >
                 <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
-                  <p className="font-display text-lg font-bold text-fg">Cập nhật thẻ Founder (Admin)</p>
+                  <p className="font-display text-lg font-bold text-fg">{tr(language, "Cập nhật thẻ Founder (Admin)", "Update Founder card (Admin)")}</p>
                   <button
                     type="button"
                     onClick={closeEditor}
                     className="rounded-md border border-line px-2.5 py-1 text-xs text-muted hover:text-fg"
                   >
-                    Đóng
+                    {tr(language, "Đóng", "Close")}
                   </button>
                 </div>
 
                 <div>
                   <label htmlFor="founder-name-input" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-                    Tên hiển thị
+                    {tr(language, "Tên hiển thị", "Display name")}
                   </label>
                   <input
                     id="founder-name-input"
@@ -296,7 +300,7 @@ export function FounderInteractiveHero({
                     maxLength={80}
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
-                    placeholder="Ví dụ: HuuDuc Nguyen"
+                    placeholder={tr(language, "Ví dụ: HuuDuc Nguyen", "Example: HuuDuc Nguyen")}
                     className={inputCls}
                   />
                 </div>
@@ -304,11 +308,11 @@ export function FounderInteractiveHero({
                 <div>
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                     <span className="block text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-                      Ảnh chân dung trên thẻ (JPG/PNG/WebP · cắt, zoom &amp; xoay trước khi lưu)
+                      {tr(language, "Ảnh chân dung trên thẻ (JPG/PNG/WebP · cắt, zoom & xoay trước khi lưu)", "Card portrait (JPG/PNG/WebP · crop, zoom & rotate before saving)")}
                     </span>
                     {selectedFile && (
                       <span className="rounded-full border border-gold/45 bg-gold/15 px-2.5 py-0.5 text-[11px] font-semibold text-link">
-                        Đã chỉnh sửa · chưa lưu
+                        {tr(language, "Đã chỉnh sửa · chưa lưu", "Edited · not saved")}
                       </span>
                     )}
                   </div>
@@ -320,9 +324,9 @@ export function FounderInteractiveHero({
                     >
                       {previewUrl && !removeAvatar ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={previewUrl} alt="Xem trước ảnh Founder" className="h-full w-full object-cover" />
+                        <img src={previewUrl} alt={tr(language, "Xem trước ảnh Founder", "Founder portrait preview")} className="h-full w-full object-cover" />
                       ) : (
-                        <div className="grid h-full w-full place-items-center text-[11px] text-muted">Trống</div>
+                        <div className="grid h-full w-full place-items-center text-[11px] text-muted">{tr(language, "Trống", "Empty")}</div>
                       )}
                     </div>
                     <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -332,14 +336,14 @@ export function FounderInteractiveHero({
                         accept="image/jpeg,image/png,image/webp"
                         onChange={handleFileChange}
                         className="hidden"
-                        aria-label="Tải ảnh chân dung Founder"
+                        aria-label={tr(language, "Tải ảnh chân dung Founder", "Upload Founder portrait")}
                       />
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
                         className={btnOutline}
                       >
-                        {previewUrl && !removeAvatar ? "Đổi ảnh khác" : "Thêm ảnh đại diện"}
+                        {previewUrl && !removeAvatar ? tr(language, "Đổi ảnh khác", "Choose another image") : tr(language, "Thêm ảnh đại diện", "Add portrait")}
                       </button>
                       {previewUrl && !removeAvatar && (
                         <button
@@ -348,7 +352,7 @@ export function FounderInteractiveHero({
                           onClick={handleEditCurrentImage}
                           className="inline-flex items-center justify-center gap-1.5 rounded-md border border-gold/55 bg-gold/10 px-3.5 py-2.5 text-sm font-medium text-link transition hover:bg-gold/20 disabled:opacity-50"
                         >
-                          {loadingCropSource ? "Đang mở…" : "Cắt / Xoay / Zoom"}
+                          {loadingCropSource ? tr(language, "Đang mở…", "Opening…") : tr(language, "Cắt / Xoay / Zoom", "Crop / Rotate / Zoom")}
                         </button>
                       )}
                       {selectedFile && (
@@ -361,7 +365,7 @@ export function FounderInteractiveHero({
                           }}
                           className="rounded-md border border-line px-3 py-2 text-xs font-medium text-muted transition hover:border-fg/40 hover:text-fg"
                         >
-                          Hủy ảnh mới
+                          {tr(language, "Hủy ảnh mới", "Cancel new image")}
                         </button>
                       )}
                       {(previewUrl || avatarUrl) && !removeAvatar && (
@@ -375,15 +379,15 @@ export function FounderInteractiveHero({
                           }}
                           className="rounded-md border border-danger/40 px-3 py-2 text-xs font-medium text-danger transition hover:bg-danger/10"
                         >
-                          Gỡ ảnh
+                          {tr(language, "Gỡ ảnh", "Remove image")}
                         </button>
                       )}
                     </div>
                   </div>
                   <p className="mt-2 text-xs text-muted">
                     {selectedFile
-                      ? "Ảnh đã cắt đang được xem trước trên thẻ. Nhấn Lưu thay đổi để áp dụng chính thức."
-                      : "Chọn ảnh mới hoặc bấm Cắt / Xoay / Zoom để căn chỉnh trực tiếp trước khi lưu."}
+                      ? tr(language, "Ảnh đã cắt đang được xem trước trên thẻ. Nhấn Lưu thay đổi để áp dụng chính thức.", "The cropped image is previewed on the card. Save changes to apply it.")
+                      : tr(language, "Chọn ảnh mới hoặc bấm Cắt / Xoay / Zoom để căn chỉnh trực tiếp trước khi lưu.", "Choose an image or use Crop / Rotate / Zoom to adjust it before saving.")}
                   </p>
                 </div>
 
@@ -402,14 +406,14 @@ export function FounderInteractiveHero({
 
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <button type="submit" disabled={saving} className={btnPrimary}>
-                    {saving ? "Đang lưu..." : "Lưu thay đổi"}
+                    {saving ? tr(language, "Đang lưu...", "Saving...") : tr(language, "Lưu thay đổi", "Save changes")}
                   </button>
                   <button
                     type="button"
                     onClick={closeEditor}
                     className={btnOutline}
                   >
-                    Hủy
+                    {tr(language, "Hủy", "Cancel")}
                   </button>
                 </div>
               </form>
@@ -424,6 +428,7 @@ export function FounderInteractiveHero({
               siteName={siteName}
               isAdmin={isAdmin}
               onOpenAdminEdit={isAdmin ? openEditor : undefined}
+              language={language}
             />
           </div>
         </div>

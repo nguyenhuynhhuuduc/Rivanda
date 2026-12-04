@@ -5,6 +5,8 @@ import { Avatar } from "@/components/ui/kit";
 import { ImageDropZone } from "@/components/upload/ImageDropZone";
 import { ImageCropModal, type CropSpec } from "@/components/upload/ImageCropModal";
 import styles from "@/components/upload/ImageUpload.module.css";
+import { useLanguage } from "@/lib/i18n-client";
+import { tr } from "@/lib/i18n";
 
 const MAX_OUTPUT_BYTES = 3 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
@@ -37,6 +39,8 @@ function assignSingleFile(input: HTMLInputElement | null, file: File | null) {
 }
 
 export function AvatarPicker({ name, currentUrl }: { name: string; currentUrl: string | null }) {
+  const language = useLanguage();
+  const cropSpec = { ...AVATAR_CROP_SPEC, title: tr(language, "Cắt ảnh đại diện (1:1)", "Crop avatar (1:1)") };
   const id = useId();
   const formInputRef = useRef<HTMLInputElement>(null);
   const replacePickerRef = useRef<HTMLInputElement>(null);
@@ -63,11 +67,11 @@ export function AvatarPicker({ name, currentUrl }: { name: string; currentUrl: s
     setError("");
     if (!selected) return;
     if (!ALLOWED_TYPES.has(selected.type)) {
-      setError("Chỉ nhận ảnh JPG, PNG hoặc WebP.");
+      setError(tr(language, "Chỉ nhận ảnh JPG, PNG hoặc WebP.", "JPG, PNG or WebP images only."));
       return;
     }
     if (selected.size < 1 || selected.size > MAX_SOURCE_BYTES) {
-      setError("Ảnh nguồn quá lớn (tối đa 15MB trước khi cắt).");
+      setError(tr(language, "Ảnh nguồn quá lớn (tối đa 15MB trước khi cắt).", "The source image is too large (15MB max before cropping)."));
       return;
     }
     setPendingSource(selected);
@@ -94,9 +98,9 @@ export function AvatarPicker({ name, currentUrl }: { name: string; currentUrl: s
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={id} className="text-sm font-semibold">
-          Ảnh đại diện (tỷ lệ 1:1 · JPG, PNG, WebP · tối đa 3MB)
+          {tr(language, "Ảnh đại diện (tỷ lệ 1:1 · JPG, PNG, WebP · tối đa 3MB)", "Avatar (1:1 · JPG, PNG, WebP · up to 3MB)")}
         </label>
-        {croppedFile && <span className={styles.avatarBadge}>Đã cắt · chưa lưu</span>}
+        {croppedFile && <span className={styles.avatarBadge}>{tr(language, "Đã cắt · chưa lưu", "Cropped · not saved")}</span>}
       </div>
 
       {/* Input thật gắn với FormData của form hồ sơ — chỉ chứa file sau khi người dùng xác nhận Crop */}
@@ -129,13 +133,13 @@ export function AvatarPicker({ name, currentUrl }: { name: string; currentUrl: s
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={previewUrl}
-              alt="Ảnh đại diện mới xem trước"
+              alt={tr(language, "Ảnh đại diện mới xem trước", "New avatar preview")}
               width={88}
               height={88}
               className="h-full w-full object-cover"
               onError={() => {
                 clearSelection();
-                setError("Không đọc được ảnh này. Hãy chọn ảnh JPG, PNG hoặc WebP hợp lệ.");
+                setError(tr(language, "Không đọc được ảnh này. Hãy chọn ảnh JPG, PNG hoặc WebP hợp lệ.", "This image could not be read. Choose a valid JPG, PNG or WebP image."));
               }}
             />
           ) : (
@@ -147,9 +151,9 @@ export function AvatarPicker({ name, currentUrl }: { name: string; currentUrl: s
           <ImageDropZone
             id={id}
             compact
-            title="Kéo thả ảnh đại diện vào đây"
-            subtitle="Hỗ trợ JPG, PNG, WebP. Sau khi chọn sẽ mở khung cắt tròn 1:1."
-            buttonLabel={croppedFile || currentUrl ? "Chọn ảnh khác" : "Chọn ảnh từ thiết bị"}
+            title={tr(language, "Kéo thả ảnh đại diện vào đây", "Drop an avatar here")}
+            subtitle={tr(language, "Hỗ trợ JPG, PNG, WebP. Sau khi chọn sẽ mở khung cắt tròn 1:1.", "JPG, PNG and WebP supported. Cropping opens after selection.")}
+            buttonLabel={croppedFile || currentUrl ? tr(language, "Chọn ảnh khác", "Choose another image") : tr(language, "Chọn ảnh từ thiết bị", "Choose from device")}
             onFiles={handleIncomingFiles}
           />
 
@@ -161,7 +165,7 @@ export function AvatarPicker({ name, currentUrl }: { name: string; currentUrl: s
                   onClick={() => setPendingSource(lastSourceFile)}
                   className={styles.actionBtn}
                 >
-                  Chỉnh sửa vùng cắt
+                  {tr(language, "Chỉnh sửa vùng cắt", "Edit crop")}
                 </button>
               )}
               <button
@@ -169,22 +173,22 @@ export function AvatarPicker({ name, currentUrl }: { name: string; currentUrl: s
                 onClick={() => replacePickerRef.current?.click()}
                 className={styles.actionBtn}
               >
-                Thay thế ảnh
+                {tr(language, "Thay thế ảnh", "Replace image")}
               </button>
               <button
                 type="button"
                 onClick={clearSelection}
                 className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
               >
-                Hủy ảnh mới
+                {tr(language, "Hủy ảnh mới", "Cancel new image")}
               </button>
             </div>
           )}
 
           <p className="text-xs text-muted">
             {croppedFile
-              ? "Ảnh đại diện mới chỉ được tải lên khi bạn bấm Lưu hồ sơ bên dưới."
-              : "Ảnh đại diện hiện tại được giữ nguyên cho đến khi bạn xác nhận lưu."}
+              ? tr(language, "Ảnh đại diện mới chỉ được tải lên khi bạn bấm Lưu hồ sơ bên dưới.", "The new avatar uploads only when you click Save profile below.")
+              : tr(language, "Ảnh đại diện hiện tại được giữ nguyên cho đến khi bạn xác nhận lưu.", "The current avatar stays until you confirm and save.")}
           </p>
 
           {error && (
@@ -204,7 +208,7 @@ export function AvatarPicker({ name, currentUrl }: { name: string; currentUrl: s
                   setRemove(event.currentTarget.checked);
                 }}
               />
-              Xóa ảnh đại diện khi lưu
+              {tr(language, "Xóa ảnh đại diện khi lưu", "Remove avatar when saving")}
             </label>
           )}
         </div>
@@ -212,7 +216,7 @@ export function AvatarPicker({ name, currentUrl }: { name: string; currentUrl: s
 
       <ImageCropModal
         sourceFile={pendingSource}
-        spec={AVATAR_CROP_SPEC}
+        spec={cropSpec}
         onCancel={() => setPendingSource(null)}
         onConfirm={handleConfirmCrop}
       />

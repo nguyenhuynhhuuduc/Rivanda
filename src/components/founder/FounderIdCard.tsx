@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SiteLogo } from "@/components/SiteLogo";
 import styles from "./FounderPage.module.css";
+import type { Language } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
 
 type Props = {
   displayName: string;
@@ -10,6 +12,7 @@ type Props = {
   siteName: string;
   isAdmin: boolean;
   onOpenAdminEdit?: () => void;
+  language?: Language;
 };
 
 type PhysicsState = {
@@ -65,7 +68,7 @@ function DecorativeQrMotif() {
   );
 }
 
-export function FounderIdCard({ displayName, avatarUrl, siteName, isAdmin, onOpenAdminEdit }: Props) {
+export function FounderIdCard({ displayName, avatarUrl, siteName, isAdmin, onOpenAdminEdit, language = "vi" }: Props) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pivotRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -502,7 +505,7 @@ export function FounderIdCard({ displayName, avatarUrl, siteName, isAdmin, onOpe
           ref={pivotRef}
           role="application"
           tabIndex={0}
-          aria-label={`Thẻ Founder của ${displayName}. Kéo bằng chuột hoặc cảm ứng, hoặc nhấn phím mũi tên để lắc thẻ.`}
+          aria-label={`${tr(language, "Thẻ Founder của", "Founder card for")} ${displayName}. ${tr(language, "Kéo bằng chuột hoặc cảm ứng, hoặc nhấn phím mũi tên để lắc thẻ.", "Drag with a mouse or touch, or use arrow keys to move the card.")}`}
           data-dragging={isDragging ? "1" : "0"}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -566,7 +569,7 @@ export function FounderIdCard({ displayName, avatarUrl, siteName, isAdmin, onOpe
                         {initials}
                       </span>
                       <span className="text-[11px] font-medium text-muted">
-                        {isAdmin ? "Chưa có ảnh chân dung" : "Founder Portrait"}
+                        {isAdmin ? tr(language, "Chưa có ảnh chân dung", "No portrait yet") : "Founder Portrait"}
                       </span>
                     </div>
                   )}
@@ -580,7 +583,7 @@ export function FounderIdCard({ displayName, avatarUrl, siteName, isAdmin, onOpe
                       }}
                       className="absolute top-2 right-2 rounded-lg border border-gold/60 bg-navy-deep/85 px-2 py-1 text-[10px] font-semibold text-cream backdrop-blur-xs transition hover:bg-navy"
                     >
-                      Sửa ảnh / tên
+                      {tr(language, "Sửa ảnh / tên", "Edit portrait / name")}
                     </button>
                   )}
                 </div>
@@ -636,7 +639,7 @@ export function FounderIdCard({ displayName, avatarUrl, siteName, isAdmin, onOpe
       {/* Gợi ý tương tác tinh tế dưới thẻ */}
       <p className="mt-1 inline-flex items-center gap-2 rounded-full border border-line bg-surface/80 px-3.5 py-1 text-xs text-muted">
         <span className="h-1.5 w-1.5 rounded-full bg-gold" aria-hidden="true" />
-        <span>Kéo thả thẻ hoặc dây treo để tương tác</span>
+        <span>{tr(language, "Kéo thả thẻ hoặc dây treo để tương tác", "Drag the card or lanyard to interact")}</span>
       </p>
     </div>
   );

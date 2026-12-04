@@ -11,6 +11,7 @@ import { resolveClientIp } from "@/lib/client-ip";
 import { authPersistenceEnabled, clearPersistentLoginFailures, isPersistentLoginBlocked, recordPersistentLoginFailure, reservePersistentRateLimit } from "@/lib/auth-persistence";
 import { safeNext } from "@/lib/url";
 import { logActivity } from "@/lib/activity";
+import { getLanguage } from "@/lib/i18n-server";
 import {
   findUserByEmail,
   touchLogin,
@@ -112,7 +113,7 @@ export async function forgotPasswordAction(_prev: AuthState, fd: FormData): Prom
   }
   let result: "accepted" | "unavailable";
   try {
-    result = await requestPasswordReset(email);
+    result = await requestPasswordReset(email, await getLanguage());
   } catch {
     // Keep the response generic even when the DB/SMTP service is unavailable.
     redirect("/forgot-password?error=reset_unavailable");

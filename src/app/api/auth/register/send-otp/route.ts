@@ -15,6 +15,7 @@ import {
 } from "@/lib/register-otp";
 import { findUserByEmail } from "@/lib/users";
 import { authPersistenceEnabled, markRegistrationDelivery, resendPersistentRegistration, startPersistentRegistration, PersistentRegistrationError } from "@/lib/auth-persistence";
+import { normalizeLanguage } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -36,13 +37,14 @@ export async function POST(request: Request) {
     } catch {
       return Response.json({ error: "Dữ liệu gửi lên không hợp lệ." }, { status: 400, headers: responseHeaders });
     }
+    const language = normalizeLanguage(typeof body.language === "string" ? body.language : undefined);
 
     if (authPersistenceEnabled() && body.resend === true && typeof body.sessionId === "string") {
       if (!isSmtpConfigured()) return Response.json({ error: "Dịch vụ gửi email xác thực chưa được cấu hình." }, { status: 503, headers: responseHeaders });
       const ip = await clientIp();
       try {
         const pending = await resendPersistentRegistration(String(body.sessionId), String(body.email ?? ""), ip);
-        const mail = buildOtpEmailContent(pending.otp, pending.firstName);
+        const mail = buildOtpEmailContent(pending.otp, pending.firstName, language);
         const delivery = await sendMailDetailed(pending.email, mail.subject, mail.text, mail.html);
         await markRegistrationDelivery(pending.sessionId, pending.generation, delivery.status);
         if (delivery.status === "failed") return Response.json({ error: "Chưa thể gửi email xác thực lúc này. Vui lòng thử lại sau." }, { status: 503, headers: responseHeaders });
@@ -93,7 +95,7 @@ export async function POST(request: Request) {
       try {
         const passwordHash = await hashPassword(password);
         const pending = await startPersistentRegistration({ firstName, lastName, email, passwordHash, ip });
-        const mail = buildOtpEmailContent(pending.otp, firstName);
+        const mail = buildOtpEmailContent(pending.otp, firstName, language);
         const delivery = await sendMailDetailed(email, mail.subject, mail.text, mail.html);
         await markRegistrationDelivery(pending.sessionId, pending.generation, delivery.status);
         if (delivery.status === "failed") {
@@ -136,7 +138,7 @@ export async function POST(request: Request) {
         rateReservedAt: rate.reservedAt,
       });
       sessionId = pending.sessionId;
-      const mail = buildOtpEmailContent(pending.otp, firstName);
+      const mail = buildOtpEmailContent(pending.otp, firstName, language);
       const sent = await sendMail(email, mail.subject, mail.text, mail.html);
       if (!sent) {
         rollbackPendingOtpSession(pending.sessionId, email, ip);

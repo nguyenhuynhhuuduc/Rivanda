@@ -7,6 +7,8 @@ import { Avatar } from "@/components/ui/kit";
 import { subscribeChatEvents } from "@/components/messages/realtime-client";
 import { readNotificationAction } from "@/app/(light)/account/notifications/actions";
 import styles from "./NotificationBell.module.css";
+import { useLanguage } from "@/lib/i18n-client";
+import { tr } from "@/lib/i18n";
 
 type DropdownNotification = {
   id: string;
@@ -28,15 +30,15 @@ type FeedResponse = {
 
 const DROPDOWN_LIMIT = 7;
 
-function formatRelativeTime(iso: string): string {
+function formatRelativeTime(iso: string, language: "vi" | "en"): string {
   const date = new Date(iso);
   const diffSec = Math.floor((Date.now() - date.getTime()) / 1000);
   if (!Number.isFinite(diffSec)) return "";
-  if (diffSec < 45) return "Vừa xong";
-  if (diffSec < 3600) return `${Math.max(1, Math.floor(diffSec / 60))} phút trước`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} giờ trước`;
-  if (diffSec < 7 * 86400) return `${Math.floor(diffSec / 86400)} ngày trước`;
-  return date.toLocaleString("vi-VN", {
+  if (diffSec < 45) return language === "en" ? "Just now" : "Vừa xong";
+  if (diffSec < 3600) return language === "en" ? `${Math.max(1, Math.floor(diffSec / 60))}m ago` : `${Math.max(1, Math.floor(diffSec / 60))} phút trước`;
+  if (diffSec < 86400) return language === "en" ? `${Math.floor(diffSec / 3600)}h ago` : `${Math.floor(diffSec / 3600)} giờ trước`;
+  if (diffSec < 7 * 86400) return language === "en" ? `${Math.floor(diffSec / 86400)}d ago` : `${Math.floor(diffSec / 86400)} ngày trước`;
+  return date.toLocaleString(language === "en" ? "en-US" : "vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
     day: "2-digit",
     month: "2-digit",
@@ -46,21 +48,21 @@ function formatRelativeTime(iso: string): string {
   });
 }
 
-function formatExactTime(iso: string): string {
-  return new Date(iso).toLocaleString("vi-VN", {
+function formatExactTime(iso: string, language: "vi" | "en"): string {
+  return new Date(iso).toLocaleString(language === "en" ? "en-US" : "vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
     dateStyle: "medium",
     timeStyle: "short",
   });
 }
 
-function sourceLabel(item: DropdownNotification): string {
+function sourceLabel(item: DropdownNotification, language: "vi" | "en"): string {
   if (item.actorName) return item.actorName;
-  if (item.type === "message") return "Tin nhắn mới";
-  if (item.type === "moderation") return "Kiểm duyệt Rivanda";
-  if (item.type.includes("follow")) return "Kết nối thành viên";
-  if (item.type.includes("comment") || item.type.includes("reply")) return "Bình luận";
-  return "Hệ thống Rivanda";
+  if (item.type === "message") return language === "en" ? "New message" : "Tin nhắn mới";
+  if (item.type === "moderation") return language === "en" ? "Moderation" : "Kiểm duyệt";
+  if (item.type.includes("follow")) return language === "en" ? "Member connection" : "Kết nối thành viên";
+  if (item.type.includes("comment") || item.type.includes("reply")) return language === "en" ? "Comment" : "Bình luận";
+  return language === "en" ? "TheLiems system" : "Hệ thống TheLiems";
 }
 
 function TypeGlyph({ type, size = 14 }: { type: string; size?: number }) {
@@ -111,6 +113,7 @@ function TypeGlyph({ type, size = 14 }: { type: string; size?: number }) {
 }
 
 export function NotificationBell({ unread, userId }: { unread: number; userId?: string }) {
+  const language = useLanguage();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -242,11 +245,11 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
       if (response.status === 401) {
         setCount(0);
         setItems([]);
-        setError(data.error || "Phiên đăng nhập đã hết hạn.");
+          setError(data.error || tr(language, "Phiên đăng nhập đã hết hạn.", "Your session has expired."));
         return;
       }
       if (!response.ok) {
-        throw new Error(data.error || "Chưa tải được thông báo. Vui lòng thử lại.");
+        throw new Error(data.error || tr(language, "Chưa tải được thông báo. Vui lòng thử lại.", "Notifications could not be loaded. Try again."));
       }
       setItems(Array.isArray(data.items) ? data.items : []);
       if (Number.isSafeInteger(data.unread) && data.unread >= 0) {
@@ -254,7 +257,7 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
       }
     } catch (err) {
       if ((err as { name?: string })?.name === "AbortError") return;
-      setError(err instanceof Error ? err.message : "Chưa tải được thông báo. Vui lòng thử lại.");
+      setError(err instanceof Error ? err.message : tr(language, "Chưa tải được thông báo. Vui lòng thử lại.", "Notifications could not be loaded. Try again."));
     } finally {
       if (feedAbortRef.current === controller) {
         feedAbortRef.current = null;
@@ -362,7 +365,7 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
     } catch {
       setItems(prevItems);
       setCount(prevCount);
-      setActionError("Chưa cập nhật được thông báo. Vui lòng thử lại.");
+      setActionError(tr(language, "Chưa cập nhật được thông báo. Vui lòng thử lại.", "Notifications could not be updated. Try again."));
     } finally {
       setMarkingAll(false);
     }
@@ -395,12 +398,12 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
         <div
           id="navbar-notifications-panel"
           role="dialog"
-          aria-label="Thông báo gần đây"
+        aria-label={tr(language, "Thông báo gần đây", "Recent notifications")}
           className={styles.panel}
         >
           <div className={styles.header}>
             <div className={styles.titleGroup}>
-              <h2 className={styles.title}>Thông báo</h2>
+              <h2 className={styles.title}>{tr(language, "Thông báo", "Notifications")}</h2>
               {count > 0 && <span className={styles.unreadPill}>{count} chưa đọc</span>}
             </div>
             {count > 0 && (
@@ -410,7 +413,7 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
                 disabled={markingAll}
                 className={styles.markAllBtn}
               >
-                {markingAll ? "Đang xử lý…" : "Đánh dấu đã đọc"}
+                {markingAll ? tr(language, "Đang xử lý…", "Processing…") : tr(language, "Đánh dấu đã đọc", "Mark all read")}
               </button>
             )}
           </div>
@@ -439,10 +442,10 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
 
             {error && items === null && (
               <div className={styles.stateBox} role="alert">
-                <p className={styles.stateTitle}>Chưa tải được thông báo</p>
+                <p className={styles.stateTitle}>{tr(language, "Chưa tải được thông báo", "Notifications unavailable")}</p>
                 <p className={styles.stateText}>{error}</p>
                 <button type="button" onClick={() => void fetchLatest(true)} className={styles.retryBtn}>
-                  Thử lại
+                  {tr(language, "Thử lại", "Try again")}
                 </button>
               </div>
             )}
@@ -455,7 +458,7 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
                     <path d="M10 21h4" />
                   </svg>
                 </span>
-                <p className={styles.stateTitle}>Chưa có thông báo nào</p>
+                <p className={styles.stateTitle}>{tr(language, "Chưa có thông báo nào", "No notifications yet")}</p>
                 <p className={styles.stateText}>
                   Những tương tác mới trên Discovery hoặc cập nhật tài khoản sẽ hiển thị tại đây.
                 </p>
@@ -487,15 +490,15 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
                       </span>
 
                       <span className={styles.body}>
-                        <span className={styles.source}>{sourceLabel(item)}</span>
+                        <span className={styles.source}>{sourceLabel(item, language)}</span>
                         <span className={styles.message}>{item.message}</span>
                         <span className={styles.meta}>
-                          <time dateTime={item.createdAt} title={formatExactTime(item.createdAt)}>
-                            {formatRelativeTime(item.createdAt)}
+                          <time dateTime={item.createdAt} title={formatExactTime(item.createdAt, language)}>
+                            {formatRelativeTime(item.createdAt, language)}
                           </time>
                           <span aria-hidden="true">·</span>
                           <span className={!item.isRead ? styles.statusUnread : undefined}>
-                            {item.isRead ? "Đã đọc" : "Chưa đọc"}
+                            {item.isRead ? tr(language, "Đã đọc", "Read") : tr(language, "Chưa đọc", "Unread")}
                           </span>
                         </span>
                       </span>
@@ -515,7 +518,7 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
             onClick={() => setOpen(false)}
             className={styles.footer}
           >
-            <span>Xem tất cả thông báo</span>
+            <span>{tr(language, "Xem tất cả thông báo", "View all notifications")}</span>
             <span aria-hidden="true">→</span>
           </Link>
         </div>

@@ -6,6 +6,8 @@ import { btnPrimary } from "@/components/ui/kit";
 import { ImageDropZone } from "@/components/upload/ImageDropZone";
 import { ImageCropModal, type CropSpec } from "@/components/upload/ImageCropModal";
 import styles from "@/components/upload/ImageUpload.module.css";
+import { useLanguage } from "@/lib/i18n-client";
+import { tr } from "@/lib/i18n";
 
 const MAX_OUTPUT_BYTES = 5 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
@@ -44,6 +46,8 @@ export function CoverPicker({
   currentUrl: string | null;
   enabled: boolean;
 }) {
+  const language = useLanguage();
+  const cropSpec = { ...COVER_CROP_SPEC, title: tr(language, "Cắt ảnh bìa hồ sơ (3:1)", "Crop profile cover (3:1)") };
   const id = useId();
   const formInputRef = useRef<HTMLInputElement>(null);
   const replacePickerRef = useRef<HTMLInputElement>(null);
@@ -73,11 +77,11 @@ export function CoverPicker({
     setError("");
     if (!selected) return;
     if (!ALLOWED_TYPES.has(selected.type)) {
-      setError("Chỉ nhận ảnh JPG, PNG hoặc WebP.");
+      setError(tr(language, "Chỉ nhận ảnh JPG, PNG hoặc WebP.", "JPG, PNG or WebP images only."));
       return;
     }
     if (selected.size < 1 || selected.size > MAX_SOURCE_BYTES) {
-      setError("Ảnh nguồn quá lớn (tối đa 20MB trước khi cắt).");
+      setError(tr(language, "Ảnh nguồn quá lớn (tối đa 20MB trước khi cắt).", "The source image is too large (20MB max before cropping)."));
       return;
     }
     setPendingSource(selected);
@@ -106,9 +110,9 @@ export function CoverPicker({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={id} className="text-sm font-semibold">
-          Ảnh bìa hồ sơ (banner 3:1 · JPG, PNG, WebP · tối đa 5MB)
+          {tr(language, "Ảnh bìa hồ sơ (banner 3:1 · JPG, PNG, WebP · tối đa 5MB)", "Profile cover (3:1 banner · JPG, PNG, WebP · up to 5MB)")}
         </label>
-        {croppedFile && <span className={styles.avatarBadge}>Ảnh bìa mới · chưa lưu</span>}
+        {croppedFile && <span className={styles.avatarBadge}>{tr(language, "Ảnh bìa mới · chưa lưu", "New cover · not saved")}</span>}
       </div>
 
       {/* Input thật gắn với FormData của form hồ sơ */}
@@ -165,13 +169,13 @@ export function CoverPicker({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={displayedBannerUrl}
-            alt={previewUrl ? "Ảnh bìa mới xem trước" : "Ảnh bìa hiện tại"}
+            alt={previewUrl ? tr(language, "Ảnh bìa mới xem trước", "New cover preview") : tr(language, "Ảnh bìa hiện tại", "Current cover")}
             width={1800}
             height={600}
             onError={() => {
               if (croppedFile) {
                 clearSelection();
-                setError("Không đọc được ảnh này. Hãy chọn ảnh hợp lệ.");
+                setError(tr(language, "Không đọc được ảnh này. Hãy chọn ảnh hợp lệ.", "This image could not be read. Choose a valid image."));
               }
             }}
           />
@@ -184,7 +188,7 @@ export function CoverPicker({
                     onClick={() => setPendingSource(lastSourceFile)}
                     className={styles.coverOverlayBtn}
                   >
-                    Căn chỉnh lại
+                    {tr(language, "Căn chỉnh lại", "Adjust crop")}
                   </button>
                 )}
                 <button
@@ -192,7 +196,7 @@ export function CoverPicker({
                   onClick={() => replacePickerRef.current?.click()}
                   className={styles.coverOverlayBtn}
                 >
-                  Thay ảnh bìa
+                  {tr(language, "Thay ảnh bìa", "Replace cover")}
                 </button>
               </div>
             </div>
@@ -204,15 +208,15 @@ export function CoverPicker({
           disabled={!enabled}
           title={
             enabled
-              ? "Kéo thả ảnh bìa vào đây"
-              : "Ảnh bìa chưa được kích hoạt trên môi trường này"
+              ? tr(language, "Kéo thả ảnh bìa vào đây", "Drop a cover image here")
+              : tr(language, "Ảnh bìa chưa được kích hoạt trên môi trường này", "Cover images are not enabled in this environment")
           }
           subtitle={
             enabled
-              ? "Hiển thị dạng banner ngang 3:1 trên hồ sơ công khai. JPG, PNG, WebP tối đa 5MB."
-              : "Bạn vẫn có thể cập nhật avatar và thông tin cá nhân."
+              ? tr(language, "Hiển thị dạng banner ngang 3:1 trên hồ sơ công khai. JPG, PNG, WebP tối đa 5MB.", "Shown as a 3:1 banner on your public profile. JPG, PNG and WebP up to 5MB.")
+              : tr(language, "Bạn vẫn có thể cập nhật avatar và thông tin cá nhân.", "You can still update your avatar and profile details.")
           }
-          buttonLabel="Chọn ảnh bìa từ thiết bị"
+          buttonLabel={tr(language, "Chọn ảnh bìa từ thiết bị", "Choose cover from device")}
           onFiles={handleIncomingFiles}
         />
       )}
@@ -224,7 +228,7 @@ export function CoverPicker({
             onClick={() => replacePickerRef.current?.click()}
             className={styles.actionBtn}
           >
-            Thay thế ảnh bìa
+            {tr(language, "Thay thế ảnh bìa", "Replace cover")}
           </button>
           {lastSourceFile && (
             <button
@@ -232,7 +236,7 @@ export function CoverPicker({
               onClick={() => setPendingSource(lastSourceFile)}
               className={styles.actionBtn}
             >
-              Căn chỉnh vùng cắt
+              {tr(language, "Căn chỉnh vùng cắt", "Adjust crop")}
             </button>
           )}
           {croppedFile && (
@@ -241,7 +245,7 @@ export function CoverPicker({
               onClick={clearSelection}
               className={`${styles.actionBtn} ${styles.actionBtnDanger}`}
             >
-              Hủy ảnh mới
+              {tr(language, "Hủy ảnh mới", "Cancel new image")}
             </button>
           )}
         </div>
@@ -249,10 +253,10 @@ export function CoverPicker({
 
       <p className="text-xs leading-6 text-muted">
         {!enabled
-          ? "Ảnh bìa chưa được kích hoạt trên môi trường này. Bạn vẫn có thể cập nhật avatar và thông tin cá nhân."
+          ? tr(language, "Ảnh bìa chưa được kích hoạt trên môi trường này. Bạn vẫn có thể cập nhật avatar và thông tin cá nhân.", "Cover images are not enabled in this environment. You can still update your avatar and profile details.")
           : croppedFile
-            ? "Ảnh bìa mới chưa được lưu. Bấm Lưu hồ sơ để áp dụng (bạn cũng có thể kéo thả ảnh khác trực tiếp lên banner)."
-            : "JPG, PNG, WebP tối đa 5MB. Kéo thả trực tiếp vào khung ảnh hoặc bấm chọn ảnh để cắt theo tỷ lệ banner 3:1."}
+            ? tr(language, "Ảnh bìa mới chưa được lưu. Bấm Lưu hồ sơ để áp dụng (bạn cũng có thể kéo thả ảnh khác trực tiếp lên banner).", "The new cover is not saved. Click Save profile to apply it (or drop another image onto the banner).")
+            : tr(language, "JPG, PNG, WebP tối đa 5MB. Kéo thả trực tiếp vào khung ảnh hoặc bấm chọn ảnh để cắt theo tỷ lệ banner 3:1.", "JPG, PNG, WebP up to 5MB. Drop an image on the banner or choose one to crop at 3:1.")}
       </p>
 
       {error && (
@@ -272,13 +276,13 @@ export function CoverPicker({
               setRemove(e.currentTarget.checked);
             }}
           />
-          Gỡ ảnh bìa khi lưu
+          {tr(language, "Gỡ ảnh bìa khi lưu", "Remove cover when saving")}
         </label>
       )}
 
       <ImageCropModal
         sourceFile={pendingSource}
-        spec={COVER_CROP_SPEC}
+        spec={cropSpec}
         onCancel={() => setPendingSource(null)}
         onConfirm={handleConfirmCrop}
       />
@@ -288,14 +292,15 @@ export function CoverPicker({
 
 export function ProfileSaveButton() {
   const { pending } = useFormStatus();
+  const language = useLanguage();
   return (
     <div>
       <button className={btnPrimary} disabled={pending}>
-        {pending ? "Đang lưu…" : "Lưu hồ sơ"}
+        {pending ? tr(language, "Đang lưu…", "Saving…") : tr(language, "Lưu hồ sơ", "Save profile")}
       </button>
       {pending && (
         <p role="status" className="mt-2 text-sm text-muted">
-          Đang lưu thông tin hồ sơ…
+          {tr(language, "Đang lưu thông tin hồ sơ…", "Saving profile details…")}
         </p>
       )}
     </div>

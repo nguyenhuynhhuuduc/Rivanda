@@ -8,6 +8,7 @@ import { FounderMarquee } from "@/components/founder/FounderMarquee";
 import { FounderSkills } from "@/components/founder/FounderSkills";
 import { FounderContact } from "@/components/founder/FounderContact";
 import styles from "@/components/founder/FounderPage.module.css";
+import { getLanguage } from "@/lib/i18n-server";
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +23,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function FounderTheLiemsPage() {
-  const [profile, settings, user] = await Promise.all([
+  const [profile, settings, user, language] = await Promise.all([
     getFounderProfile(),
     getHomeSettings(),
     getCurrentUser(),
+    getLanguage(),
   ]);
 
   const isAdmin = Boolean(user && can(user.role, "content.manage"));
@@ -38,10 +40,11 @@ export default async function FounderTheLiemsPage() {
         initialAvatarUrl={avatarUrl}
         siteName={settings.siteName}
         isAdmin={isAdmin}
+        language={language}
       />
       <FounderMarquee />
-      <FounderSkills />
-      <FounderContact settings={settings} />
+      <FounderSkills language={language} />
+      <FounderContact settings={settings} language={language} />
     </div>
   );
 }

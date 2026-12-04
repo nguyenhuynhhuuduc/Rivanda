@@ -6,12 +6,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/kit";
 import type { QuickSearchResult } from "@/lib/search";
 import styles from "./NavbarSearch.module.css";
+import { useLanguage } from "@/lib/i18n-client";
+import { tr } from "@/lib/i18n";
 
 const DEBOUNCE_MS = 280;
 
 export function NavbarSearch() {
   const router = useRouter();
   const pathname = usePathname();
+  const language = useLanguage();
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -93,7 +96,7 @@ export function NavbarSearch() {
 
     if (cleaned.length > 80) {
       setLoading(false);
-      setError("Từ khóa tối đa 80 ký tự.");
+      setError(tr(language, "Từ khóa tối đa 80 ký tự.", "Search terms can be up to 80 characters."));
       return;
     }
 
@@ -109,12 +112,12 @@ export function NavbarSearch() {
           headers: { Accept: "application/json" },
         });
         const data = (await res.json()) as QuickSearchResult & { error?: string };
-        if (!res.ok) throw new Error(data.error || "Chưa thể tìm kiếm lúc này.");
+        if (!res.ok) throw new Error(data.error || tr(language, "Chưa thể tìm kiếm lúc này.", "Search is temporarily unavailable."));
         setResult(data);
         setLoading(false);
       } catch (err) {
         if ((err as { name?: string })?.name === "AbortError") return;
-        setError(err instanceof Error ? err.message : "Chưa thể tìm kiếm lúc này.");
+        setError(err instanceof Error ? err.message : tr(language, "Chưa thể tìm kiếm lúc này.", "Search is temporarily unavailable."));
         setLoading(false);
       }
     }, DEBOUNCE_MS);
@@ -182,7 +185,7 @@ export function NavbarSearch() {
           ref={triggerRef}
           type="button"
           onClick={handleTriggerClick}
-          aria-label={expanded ? "Tìm kiếm" : "Mở thanh tìm kiếm"}
+          aria-label={expanded ? tr(language, "Tìm kiếm", "Search") : tr(language, "Mở thanh tìm kiếm", "Open search")}
           aria-expanded={expanded}
           aria-controls="navbar-search-dropdown"
           className={styles.trigger}
@@ -217,8 +220,8 @@ export function NavbarSearch() {
                 setDropdownOpen(Boolean(e.target.value.trim()));
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Tìm bài viết, thành viên, IP…"
-              aria-label="Tìm bài viết, thành viên hoặc CyberLab IP"
+              placeholder={tr(language, "Tìm bài viết, thành viên, IP…", "Search posts, members or IP…")}
+              aria-label={tr(language, "Tìm bài viết, thành viên hoặc CyberLab IP", "Search posts, members or Cyber Lab IP")}
               autoComplete="off"
               className={styles.input}
             />
@@ -226,7 +229,7 @@ export function NavbarSearch() {
             <button
               type="button"
               onClick={handleClearOrClose}
-              aria-label={query ? "Xóa từ khóa tìm kiếm" : "Đóng thanh tìm kiếm"}
+              aria-label={query ? tr(language, "Xóa từ khóa tìm kiếm", "Clear search") : tr(language, "Đóng thanh tìm kiếm", "Close search")}
               className={styles.closeBtn}
             >
               ×
@@ -239,7 +242,7 @@ export function NavbarSearch() {
         <div
           id="navbar-search-dropdown"
           role="region"
-          aria-label="Kết quả tìm kiếm trực tiếp"
+          aria-label={tr(language, "Kết quả tìm kiếm trực tiếp", "Live search results")}
           className={styles.dropdown}
         >
           <div className={styles.dropdownBody}>
@@ -265,15 +268,15 @@ export function NavbarSearch() {
 
             {isEmpty && (
               <div className={styles.emptyState}>
-                Không tìm thấy thành viên hay bài viết phù hợp cho{" "}
+                {tr(language, "Không tìm thấy thành viên hay bài viết phù hợp cho", "No matching members or posts found for")} {" "}
                 <strong>“{trimmed}”</strong>.
               </div>
             )}
 
             {hasMembers && result && (
-              <section className={styles.section} aria-label="Thành viên">
+              <section className={styles.section} aria-label={tr(language, "Thành viên", "Members")}>
                 <div className={styles.sectionTitle}>
-                  <span>Thành viên</span>
+                  <span>{tr(language, "Thành viên", "Members")}</span>
                   <span>{result.totalMembers}</span>
                 </div>
                 {result.members.map((m) => (
@@ -297,9 +300,9 @@ export function NavbarSearch() {
             )}
 
             {hasPosts && result && (
-              <section className={styles.section} aria-label="Bài viết">
+              <section className={styles.section} aria-label={tr(language, "Bài viết", "Posts")}>
                 <div className={styles.sectionTitle}>
-                  <span>Bài viết</span>
+                  <span>{tr(language, "Bài viết", "Posts")}</span>
                   <span>{result.posts.length}</span>
                 </div>
                 {result.posts.map((p) => (
@@ -329,7 +332,7 @@ export function NavbarSearch() {
             onClick={() => setDropdownOpen(false)}
             className={styles.dropdownFooter}
           >
-            <span className="truncate">Xem tất cả kết quả cho “{trimmed}”</span>
+            <span className="truncate">{tr(language, "Xem tất cả kết quả cho", "See all results for")} “{trimmed}”</span>
             <span aria-hidden="true">→</span>
           </Link>
         </div>

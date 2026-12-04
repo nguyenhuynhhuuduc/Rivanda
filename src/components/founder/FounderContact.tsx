@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { btnOutline, btnPrimary, Container, Eyebrow } from "@/components/ui/kit";
 import type { HomeSettings } from "@/lib/settings";
+import type { Language } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
 
 type ChannelItem = {
   key: string;
@@ -10,7 +12,7 @@ type ChannelItem = {
   external?: boolean;
 };
 
-export function FounderContact({ settings }: { settings: HomeSettings }) {
+export function FounderContact({ settings, language = "vi" }: { settings: HomeSettings; language?: Language }) {
   const channels: ChannelItem[] = [
     {
       key: "email",
@@ -21,21 +23,21 @@ export function FounderContact({ settings }: { settings: HomeSettings }) {
     {
       key: "instagram",
       label: "Instagram",
-      value: settings.instagramUrl ? "Theo dõi trên Instagram" : null,
+      value: settings.instagramUrl ? tr(language, "Theo dõi trên Instagram", "Follow on Instagram") : null,
       href: settings.instagramUrl || null,
       external: true,
     },
     {
       key: "facebook",
       label: "Facebook",
-      value: settings.facebookUrl ? "Kết nối qua Facebook" : null,
+      value: settings.facebookUrl ? tr(language, "Kết nối qua Facebook", "Connect on Facebook") : null,
       href: settings.facebookUrl || null,
       external: true,
     },
     {
       key: "x",
       label: "X (Twitter)",
-      value: settings.xUrl ? "Kết nối trên X" : null,
+      value: settings.xUrl ? tr(language, "Kết nối trên X", "Connect on X") : null,
       href: settings.xUrl || null,
       external: true,
     },
@@ -52,21 +54,21 @@ export function FounderContact({ settings }: { settings: HomeSettings }) {
                 Let&apos;s Connect
               </h2>
               <p className="mt-4 max-w-md text-base leading-relaxed text-muted">
-                Nếu bạn muốn trao đổi về công nghệ, Linux, nhiếp ảnh hoặc cùng hợp tác trong một dự án mới, hãy kết nối qua các kênh bên dưới.
+                {tr(language, "Nếu bạn muốn trao đổi về công nghệ, Linux, nhiếp ảnh hoặc cùng hợp tác trong một dự án mới, hãy kết nối qua các kênh bên dưới.", "If you want to talk about technology, Linux, photography or collaborate on a new project, connect through the channels below.")}
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 {settings.contactEmail ? (
                   <a href={`mailto:${settings.contactEmail}`} className={btnPrimary}>
-                    Gửi email trực tiếp
+                    {tr(language, "Gửi email trực tiếp", "Email me directly")}
                   </a>
                 ) : (
                   <Link href="/contact" className={btnPrimary}>
-                    Trang liên hệ
+                    {tr(language, "Trang liên hệ", "Contact page")}
                   </Link>
                 )}
                 <Link href="/documents/blog" className={btnOutline}>
-                  Đọc Blog chia sẻ
+                  {tr(language, "Đọc Blog chia sẻ", "Read the Blog")}
                 </Link>
               </div>
             </div>
@@ -96,7 +98,7 @@ export function FounderContact({ settings }: { settings: HomeSettings }) {
                       {ch.label}
                     </span>
                     <span className="mt-2 text-sm text-muted">
-                      Kênh liên hệ sẽ được cập nhật sau
+                      {tr(language, "Kênh liên hệ sẽ được cập nhật sau", "This channel will be available soon")}
                     </span>
                   </div>
                 )

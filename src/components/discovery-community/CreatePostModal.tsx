@@ -12,7 +12,7 @@ import { DiscoveryIcon } from "./DiscoveryUI";
 import { StorageMeterView, type StorageUsageData } from "./StorageMeterView";
 import styles from "./Discovery.module.css";
 import type { Language } from "@/lib/i18n";
-import { t } from "@/lib/i18n";
+import { t, tr } from "@/lib/i18n";
 
 type Viewer = {
   id: string;
@@ -20,32 +20,32 @@ type Viewer = {
   avatarUrl: string | null;
 };
 
-function savedNotice(saved: SavedPostResult): { text: string; href: string; linkLabel: string } {
+function savedNotice(saved: SavedPostResult, language: Language): { text: string; href: string; linkLabel: string } {
   if (saved.status === "draft") {
     return {
-      text: "Đã lưu bản nháp thành công. Bạn có thể tiếp tục chỉnh sửa bất cứ lúc nào.",
+      text: tr(language, "Đã lưu bản nháp thành công. Bạn có thể tiếp tục chỉnh sửa bất cứ lúc nào.", "Draft saved. You can continue editing it at any time."),
       href: `/discovery/posts/${saved.id}/edit`,
-      linkLabel: "Mở bản nháp",
+      linkLabel: tr(language, "Mở bản nháp", "Open draft"),
     };
   }
   if (saved.status === "pending") {
     return {
-      text: "Bài viết đã được gửi và đang chờ Admin kiểm duyệt trước khi hiển thị công khai.",
+      text: tr(language, "Bài viết đã được gửi và đang chờ Admin kiểm duyệt trước khi hiển thị công khai.", "Your post was submitted and is waiting for admin review before it can be public."),
       href: "/account/discovery",
-      linkLabel: "Xem trong Bài của tôi",
+      linkLabel: tr(language, "Xem trong Bài của tôi", "View My posts"),
     };
   }
   if (saved.visibility === "private") {
     return {
-      text: "Đã đăng bài ở chế độ riêng tư (Chỉ mình tôi).",
+      text: tr(language, "Đã đăng bài ở chế độ riêng tư (Chỉ mình tôi).", "Posted privately (Only me)."),
       href: `/discovery/posts/${saved.id}`,
-      linkLabel: "Xem bài viết",
+      linkLabel: tr(language, "Xem bài viết", "View post"),
     };
   }
   return {
-    text: "Đã đăng bài thành công! Bảng tin Discovery đã được cập nhật.",
+    text: tr(language, "Đã đăng bài thành công! Bảng tin Discovery đã được cập nhật.", "Post published successfully. Your Discovery feed is up to date."),
     href: `/discovery/posts/${saved.id}`,
-    linkLabel: "Xem bài viết",
+    linkLabel: tr(language, "Xem bài viết", "View post"),
   };
 }
 
@@ -149,7 +149,7 @@ export function CreatePostModal({
     [finishClose, router]
   );
 
-  const notice = lastSaved ? savedNotice(lastSaved) : null;
+  const notice = lastSaved ? savedNotice(lastSaved, locale) : null;
 
   return (
     <>
@@ -180,24 +180,24 @@ export function CreatePostModal({
           <>
             <Link href={loginHref} className={styles.composePrompt}>
               <Avatar name="Discovery" url={null} size={42} />
-              <span className={styles.composeInput}>Câu chuyện của bạn bắt đầu từ đây…</span>
+              <span className={styles.composeInput}>{tr(locale, "Câu chuyện của bạn bắt đầu từ đây…", "Your story starts here…")}</span>
             </Link>
             <div className={styles.composeBottom}>
               <span className={styles.composeHint}>
                 <DiscoveryIcon name="image" />
-                Status, bài viết &amp; khoảnh khắc
+                {tr(locale, "Status, bài viết & khoảnh khắc", "Status, articles & moments")}
               </span>
               <Link href={loginHref} className={styles.primary}>
                 <DiscoveryIcon name="edit" />
-                Tạo bài viết
+                {tr(locale, "Tạo bài viết", "Create a post")}
               </Link>
             </div>
             <p className={`${styles.small} mt-3`}>
-              Bạn có thể đọc bài công khai.{" "}
+              {tr(locale, "Bạn có thể đọc bài công khai.", "You can read public posts.")}{" "}
               <Link className="text-link underline underline-offset-4" href={loginHref}>
-                Đăng nhập
+                {tr(locale, "Đăng nhập", "Log in")}
               </Link>{" "}
-              để thích, bình luận và lưu bài.
+              {tr(locale, "để thích, bình luận và lưu bài.", "to like, comment and save posts.")}
             </p>
           </>
         )}
@@ -214,7 +214,7 @@ export function CreatePostModal({
           <button
             type="button"
             onClick={() => setLastSaved(null)}
-            aria-label="Đóng thông báo"
+            aria-label={tr(locale, "Đóng thông báo", "Dismiss notice")}
             className={styles.modalCloseBtn}
           >
             ×
@@ -249,10 +249,10 @@ export function CreatePostModal({
                         id="discovery-create-modal-title"
                         className="font-display text-xl font-bold leading-tight sm:text-2xl"
                       >
-                        Chia sẻ với cộng đồng
+                        {tr(locale, "Chia sẻ với cộng đồng", "Share with the community")}
                       </h2>
                       <p className={styles.small}>
-                        Viết một status, kể câu chuyện hoặc thêm những khoảnh khắc.
+                        {tr(locale, "Viết một status, kể câu chuyện hoặc thêm những khoảnh khắc.", "Write a status, tell a story or add a moment.")}
                       </p>
                     </div>
                   </div>
@@ -260,7 +260,7 @@ export function CreatePostModal({
                     type="button"
                     disabled={isPending}
                     onClick={requestClose}
-                    aria-label="Đóng cửa sổ tạo bài viết"
+                    aria-label={tr(locale, "Đóng cửa sổ tạo bài viết", "Close post composer")}
                     className={styles.modalCloseBtn}
                   >
                     ×
@@ -268,9 +268,9 @@ export function CreatePostModal({
                 </header>
 
                 {confirmDiscard && !isPending && (
-                  <div role="alertdialog" aria-label="Xác nhận hủy nội dung chưa lưu" className={styles.discardBar}>
+                  <div role="alertdialog" aria-label={tr(locale, "Xác nhận hủy nội dung chưa lưu", "Confirm discarding unsaved content")} className={styles.discardBar}>
                     <p className="text-xs font-medium sm:text-sm">
-                      Bạn có nội dung hoặc ảnh chưa lưu. Bạn muốn hủy và đóng cửa sổ?
+                      {tr(locale, "Bạn có nội dung hoặc ảnh chưa lưu. Bạn muốn hủy và đóng cửa sổ?", "You have unsaved content or images. Discard and close?")}
                     </p>
                     <div className="flex shrink-0 items-center gap-2">
                       <button
@@ -278,14 +278,14 @@ export function CreatePostModal({
                         onClick={() => setConfirmDiscard(false)}
                         className={styles.discardKeepBtn}
                       >
-                        Tiếp tục soạn
+                        {tr(locale, "Tiếp tục soạn", "Continue editing")}
                       </button>
                       <button
                         type="button"
                         onClick={finishClose}
                         className={styles.discardDropBtn}
                       >
-                        Đóng &amp; hủy
+                        {tr(locale, "Đóng & hủy", "Close & discard")}
                       </button>
                     </div>
                   </div>
@@ -300,6 +300,7 @@ export function CreatePostModal({
                   onDirtyChange={setIsDirty}
                   onPendingChange={setIsPending}
                   onSaved={handleSaved}
+                  language={locale}
                 />
               </div>
             </div>,

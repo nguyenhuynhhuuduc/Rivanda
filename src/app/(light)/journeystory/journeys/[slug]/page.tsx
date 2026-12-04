@@ -8,6 +8,8 @@ import { formatDate } from "@/lib/format";
 import { getTripBySlug, listAlbums, listPhotos, listStatuses, mediumOf, PUBLIC } from "@/lib/discovery";
 import { journeyPlaces } from "@/lib/journeystory-read";
 import { journeyHref, journeyPage } from "@/lib/journeystory-view";
+import { getLanguage } from "@/lib/i18n-server";
+import { t, tr } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function JourneyPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ page?: string }> }) {
   const trip = await getTripBySlug((await params).slug);
   if (!trip) notFound();
+  const language = await getLanguage();
   const requested = journeyPage((await searchParams).page), size = 48;
   const [photoPage, albums, statuses] = await Promise.all([
     listPhotos({ statuses: PUBLIC, tripId: trip.id, limit: size, offset: (requested - 1) * size }),
@@ -33,13 +36,13 @@ export default async function JourneyPage({ params, searchParams }: { params: Pr
 
   return (
     <Container className="py-14">
-      <Link href="/journeystory/journeys" className="text-sm text-muted hover:text-fg">← Tất cả hành trình</Link>
+      <Link href="/journeystory/journeys" className="text-sm text-muted hover:text-fg">← {t(language, "journey.library")}</Link>
       <div className="mt-6"><PageHeading eyebrow={meta || "Hành trình"} title={trip.title} subtitle={trip.description ?? undefined} /></div>
-      {places.trip.length > 0 && <nav aria-label="Địa điểm hành trình" className="mb-10 flex flex-wrap gap-4 text-sm">{places.trip.map((place, i) => <a key={`${place.mapsUrl}-${i}`} href={place.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">{place.name} · Google Maps ↗</a>)}</nav>}
+      {places.trip.length > 0 && <nav aria-label={tr(language, "Địa điểm hành trình", "Journey locations")} className="mb-10 flex flex-wrap gap-4 text-sm">{places.trip.map((place, i) => <a key={`${place.mapsUrl}-${i}`} href={place.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">{place.name} · Google Maps ↗</a>)}</nav>}
 
       {statuses.length > 0 && (
         <section className="mb-14">
-          <SectionHeading eyebrow="Nhật ký" title="Ghi lại trên đường" />
+          <SectionHeading eyebrow={tr(language, "Nhật ký", "Journal")} title={tr(language, "Ghi lại trên đường", "Notes from the road")} />
           <ul className="space-y-6 border-l border-line pl-6">
             {statuses.map((s) => (
               <li key={s.id}>
@@ -53,14 +56,14 @@ export default async function JourneyPage({ params, searchParams }: { params: Pr
 
       {albums.length > 0 && (
         <section className="mb-14">
-          <SectionHeading eyebrow="Album" title="Album của hành trình" />
+          <SectionHeading eyebrow={tr(language, "Album", "Albums")} title={tr(language, "Album của hành trình", "Journey albums")} />
           <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">{albums.map((a) => <AlbumCard key={a.id} album={a} />)}</div>
         </section>
       )}
 
       <section>
-        <SectionHeading eyebrow="Ảnh" title="Tất cả ảnh" />
-        {photos.length ? <JourneyGallery photos={photos.map(p => ({ id: p.id, src: mediumOf(p), width: p.width, height: p.height, title: p.title, caption: p.caption, locationName: p.locationName || places.photos[p.id]?.name || null, mapsUrl: places.photos[p.id]?.mapsUrl }))} /> : <Empty>{total ? "Không có ảnh ở trang này. Hãy quay lại trang trước." : "Hành trình này chưa có ảnh."}</Empty>}
+        <SectionHeading eyebrow={tr(language, "Ảnh", "Photos")} title={t(language, "journey.allPhotos")} />
+        {photos.length ? <JourneyGallery language={language} photos={photos.map(p => ({ id: p.id, src: mediumOf(p), width: p.width, height: p.height, title: p.title, caption: p.caption, locationName: p.locationName || places.photos[p.id]?.name || null, mapsUrl: places.photos[p.id]?.mapsUrl }))} /> : <Empty>{total ? tr(language, "Không có ảnh ở trang này. Hãy quay lại trang trước.", "No photos on this page. Go back to the previous page.") : tr(language, "Hành trình này chưa có ảnh.", "This journey has no photos yet.")}</Empty>}
         <Pagination page={page} totalPages={Math.max(1, Math.ceil(total / size))} hrefFor={p => `${journeyHref(trip.slug)}?page=${p}`} />
       </section>
     </Container>

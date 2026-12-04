@@ -420,3 +420,23 @@ export function t(language: Language, key: MessageKey): string {
 export function tr(language: Language, vietnamese: string, english: string): string {
   return language === "en" ? english : vietnamese;
 }
+
+/** Maps server/API messages that predate the bilingual UI without translating user content. */
+export function localizeMessage(language: Language, message: string | undefined): string | undefined {
+  if (!message || language === "vi") return message;
+  const map: Record<string, string> = {
+    "Nhập email và mật khẩu.": "Enter your email and password.",
+    "Bạn đã thử quá nhiều lần. Hãy đợi 15 phút rồi thử lại.": "Too many attempts. Please wait 15 minutes and try again.",
+    "Dịch vụ xác thực đang tạm thời không khả dụng.": "Authentication is temporarily unavailable.",
+    "Email hoặc mật khẩu không đúng.": "The email or password is incorrect.",
+    "Không thể đăng nhập. Hãy kiểm tra thông tin và thử lại.": "We could not sign you in. Check your details and try again.",
+    "Email chưa đúng định dạng.": "Enter a valid email address.",
+    "Bạn đã yêu cầu quá nhiều lần. Hãy thử lại sau ít phút.": "Too many requests. Please try again in a few minutes.",
+    "Mật khẩu cần ít nhất 8 ký tự.": "Password must be at least 8 characters.",
+    "Mật khẩu quá dài (tối đa 128 ký tự).": "Password is too long (maximum 128 characters).",
+    "Hai mật khẩu chưa khớp.": "The passwords do not match.",
+    "Liên kết đã hết hạn hoặc không hợp lệ. Hãy yêu cầu lại.": "This link has expired or is invalid. Request a new one.",
+    "Liên kết đã hết hạn hoặc không hợp lệ.": "This link has expired or is invalid.",
+  };
+  return map[message] ?? message;
+}

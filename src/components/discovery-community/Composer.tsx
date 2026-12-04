@@ -14,6 +14,8 @@ import type { Kind, Post, Topic } from "@/lib/discovery-community/model";
 import type { StorageUsageData } from "./StorageMeterView";
 import { DiscoveryIcon, PostStateNotice } from "./DiscoveryUI";
 import styles from "./Discovery.module.css";
+import type { Language } from "@/lib/i18n";
+import { localizeMessage, tr } from "@/lib/i18n";
 
 const MAX_IMAGES = 8;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -52,6 +54,7 @@ export function Composer({
   onDirtyChange,
   onPendingChange,
   onSaved,
+  language = "vi",
 }: {
   topics: Topic[];
   post?: Post;
@@ -61,7 +64,9 @@ export function Composer({
   onDirtyChange?: (dirty: boolean) => void;
   onPendingChange?: (pending: boolean) => void;
   onSaved?: (saved: SavedPostResult) => void;
+  language?: Language;
 }) {
+  const locale = language;
   const [state, action, pending] = useActionState<ActionState, FormData>(savePostAction, {});
   const [kind, setKind] = useState<Kind>(post?.kind ?? "status");
   const [topicId, setTopicId] = useState<string>(post?.topic?.id ?? "");
@@ -181,20 +186,20 @@ export function Composer({
 
     for (const file of incoming) {
       if (next.length >= maxNewAllowed) {
-        errors.push(`Tối đa ${MAX_IMAGES} ảnh cho một bài viết.`);
+        errors.push(tr(locale, `Tối đa ${MAX_IMAGES} ảnh cho một bài viết.`, `A post can contain up to ${MAX_IMAGES} images.`));
         break;
       }
       if (!ALLOWED_MIME.has(file.type)) {
-        errors.push(`${file.name}: chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.`);
+        errors.push(`${file.name}: ${tr(locale, "chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.", "only JPG, PNG or WebP images are supported.")}`);
         continue;
       }
       if (file.size < 1 || file.size > MAX_FILE_BYTES) {
-        errors.push(`${file.name}: mỗi ảnh tối đa 5MB.`);
+        errors.push(`${file.name}: ${tr(locale, "mỗi ảnh tối đa 5MB.", "each image must be no larger than 5MB.")}`);
         continue;
       }
       const nextBytes = next.reduce((s, p) => s + p.file.size, 0) + file.size;
       if (nextBytes > MAX_BATCH_BYTES) {
-        errors.push("Tổng dung lượng ảnh mỗi lần gửi tối đa 40MB.");
+        errors.push(tr(locale, "Tổng dung lượng ảnh mỗi lần gửi tối đa 40MB.", "The total image size per upload is limited to 40MB."));
         break;
       }
       next.push({
@@ -217,18 +222,18 @@ export function Composer({
     if (!file || !targetId) return;
 
     if (!ALLOWED_MIME.has(file.type)) {
-      setClientImageError(`${file.name}: chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.`);
+      setClientImageError(`${file.name}: ${tr(locale, "chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.", "only JPG, PNG or WebP images are supported.")}`);
       return;
     }
     if (file.size < 1 || file.size > MAX_FILE_BYTES) {
-      setClientImageError(`${file.name}: mỗi ảnh tối đa 5MB.`);
+      setClientImageError(`${file.name}: ${tr(locale, "mỗi ảnh tối đa 5MB.", "each image must be no larger than 5MB.")}`);
       return;
     }
     const othersBytes = selectedPhotos
       .filter((p) => p.id !== targetId)
       .reduce((sum, p) => sum + p.file.size, 0);
     if (othersBytes + file.size > MAX_BATCH_BYTES) {
-      setClientImageError("Tổng dung lượng ảnh mỗi lần gửi tối đa 40MB.");
+      setClientImageError(tr(locale, "Tổng dung lượng ảnh mỗi lần gửi tối đa 40MB.", "The total image size per upload is limited to 40MB."));
       return;
     }
 
@@ -279,9 +284,9 @@ export function Composer({
             <DiscoveryIcon name="edit" />
           </div>
           <div>
-            <p className="text-sm font-semibold">Chia sẻ theo cách của bạn</p>
+            <p className="text-sm font-semibold">{tr(locale, "Chia sẻ theo cách của bạn", "Share it your way")}</p>
             <p className={styles.small}>
-              Viết một status, kể câu chuyện hoặc thêm những khoảnh khắc.
+              {tr(locale, "Viết một status, kể câu chuyện hoặc thêm những khoảnh khắc.", "Write a status, tell a story or add a moment.")}
             </p>
           </div>
         </div>
@@ -301,7 +306,7 @@ export function Composer({
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor={`composer-kind-${variant}`} className={styles.fieldLabel}>
-              Loại chia sẻ
+              {tr(locale, "Loại chia sẻ", "Post type")}
             </label>
             <select
               id={`composer-kind-${variant}`}
@@ -310,15 +315,15 @@ export function Composer({
               value={kind}
               onChange={(e) => setKind(e.target.value as Kind)}
             >
-              <option value="status">Status · tối đa 1.000 ký tự</option>
-              <option value="article">Bài viết</option>
-              <option value="photos">Bộ ảnh</option>
+              <option value="status">{tr(locale, "Status · tối đa 1.000 ký tự", "Status · up to 1,000 characters")}</option>
+              <option value="article">{tr(locale, "Bài viết", "Article")}</option>
+              <option value="photos">{tr(locale, "Bộ ảnh", "Photo set")}</option>
             </select>
           </div>
 
           <div>
             <label htmlFor={`composer-topic-${variant}`} className={styles.fieldLabel}>
-              Chủ đề
+              {tr(locale, "Chủ đề", "Topic")}
             </label>
             <select
               id={`composer-topic-${variant}`}
@@ -327,7 +332,7 @@ export function Composer({
               value={topicId}
               onChange={(e) => setTopicId(e.target.value)}
             >
-              <option value="">Không chọn chủ đề</option>
+              <option value="">{tr(locale, "Không chọn chủ đề", "No topic")}</option>
               {topics.map((t) => (
                 <option value={t.id} key={t.id}>
                   {t.name}
@@ -339,7 +344,7 @@ export function Composer({
 
         <div>
           <label htmlFor={`composer-title-${variant}`} className={styles.fieldLabel}>
-            Tiêu đề {kind === "article" ? "(cần có khi đăng bài)" : "(tùy chọn)"}
+            {tr(locale, "Tiêu đề", "Title")} {kind === "article" ? tr(locale, "(cần có khi đăng bài)", "(required to publish)") : tr(locale, "(tùy chọn)", "(optional)")}
           </label>
           <input
             id={`composer-title-${variant}`}
@@ -349,14 +354,14 @@ export function Composer({
             maxLength={200}
             className={inputCls}
             placeholder={
-              kind === "article" ? "Nhập tiêu đề bài viết…" : "Đặt tiêu đề ngắn nếu muốn…"
+              kind === "article" ? tr(locale, "Nhập tiêu đề bài viết…", "Enter an article title…") : tr(locale, "Đặt tiêu đề ngắn nếu muốn…", "Add a short title if you like…")
             }
           />
         </div>
 
         <div>
           <label htmlFor={`composer-body-${variant}`} className={styles.fieldLabel}>
-            Nội dung
+            {tr(locale, "Nội dung", "Content")}
           </label>
           <textarea
             id={`composer-body-${variant}`}
@@ -366,12 +371,11 @@ export function Composer({
             maxLength={kind === "status" ? 1000 : 100000}
             rows={kind === "article" ? (variant === "modal" ? 9 : 14) : variant === "modal" ? 5 : 7}
             className={`${inputCls} resize-y`}
-            placeholder="Chia sẻ một điều bạn quan tâm…"
+            placeholder={tr(locale, "Chia sẻ một điều bạn quan tâm…", "Share something you care about…")}
           />
           <span className="mt-1.5 block text-xs text-muted">
-            {body.length.toLocaleString("vi-VN")} ký tự
-            {kind === "status" ? " / 1.000" : ""} · Bài viết hỗ trợ Markdown an toàn, không hỗ trợ
-            HTML.
+            {body.length.toLocaleString(locale === "en" ? "en-US" : "vi-VN")} {tr(locale, "ký tự", "characters")}
+            {kind === "status" ? " / 1,000" : ""} · {tr(locale, "Bài viết hỗ trợ Markdown an toàn, không hỗ trợ HTML.", "Posts support safe Markdown; HTML is not supported.")}
           </span>
         </div>
 
@@ -394,14 +398,14 @@ export function Composer({
             }`}
           >
             {parsedTags.length > 0 ? `${parsedTags.length}/8 hashtag · ` : ""}
-            Tối đa 8 hashtag, mỗi tag 30 ký tự; cách nhau bằng dấu cách hoặc dấu phẩy.
+            {tr(locale, "Tối đa 8 hashtag, mỗi tag 30 ký tự; cách nhau bằng dấu cách hoặc dấu phẩy.", "Up to 8 hashtags, 30 characters each; separate with spaces or commas.")}
           </span>
         </div>
 
         {post && post.media.length > 0 && (
           <fieldset>
             <legend className="mb-3 text-sm font-medium">
-              Ảnh hiện có · bỏ chọn để gỡ khỏi bài
+              {tr(locale, "Ảnh hiện có · bỏ chọn để gỡ khỏi bài", "Existing photos · uncheck to remove")}
             </legend>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {post.media.map((m) => (
@@ -409,7 +413,7 @@ export function Composer({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={`/api/discovery/media/${m.id}?size=thumb`}
-                    alt="Ảnh hiện có"
+                    alt={tr(locale, "Ảnh hiện có", "Existing photo")}
                     className="mb-2 aspect-square w-full rounded-lg object-cover"
                   />
                   <span className="flex items-center gap-2 text-sm">
@@ -420,7 +424,7 @@ export function Composer({
                       checked={keptIds.includes(m.id)}
                       onChange={(e) => toggleKeepExisting(m.id, e.target.checked)}
                     />
-                    Giữ ảnh
+                    {tr(locale, "Giữ ảnh", "Keep photo")}
                   </span>
                 </label>
               ))}
@@ -431,7 +435,7 @@ export function Composer({
         <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <label htmlFor={`composer-images-${variant}`} className={`${styles.fieldLabel} !mb-0`}>
-              Hình ảnh ({keptIds.length + selectedPhotos.length}/{MAX_IMAGES})
+              {tr(locale, "Hình ảnh", "Images")} ({keptIds.length + selectedPhotos.length}/{MAX_IMAGES})
             </label>
             {selectedPhotos.length > 0 && (
               <button
@@ -440,7 +444,7 @@ export function Composer({
                 onClick={handleClearAllSelectedPhotos}
                 className="text-xs font-medium text-danger hover:underline"
               >
-                Xóa tất cả ảnh mới ({selectedPhotos.length})
+                {tr(locale, "Xóa tất cả ảnh mới", "Remove all new photos")} ({selectedPhotos.length})
               </button>
             )}
           </div>
@@ -472,20 +476,19 @@ export function Composer({
             disabled={pending || selectedPhotos.length >= maxNewAllowed}
             title={
               selectedPhotos.length >= maxNewAllowed
-                ? `Đã đạt tối đa ${MAX_IMAGES} ảnh cho bài viết`
+                ? tr(locale, `Đã đạt tối đa ${MAX_IMAGES} ảnh cho bài viết`, `You have reached the ${MAX_IMAGES}-image limit`)
                 : selectedPhotos.length > 0
-                  ? `Kéo thả hoặc chọn thêm ảnh (còn ${maxNewAllowed - selectedPhotos.length} chỗ)`
-                  : `Kéo thả nhiều ảnh vào đây (tối đa ${MAX_IMAGES} ảnh/bài)`
+                  ? tr(locale, `Kéo thả hoặc chọn thêm ảnh (còn ${maxNewAllowed - selectedPhotos.length} chỗ)`, `Drop or choose more images (${maxNewAllowed - selectedPhotos.length} remaining)`)
+                  : tr(locale, `Kéo thả nhiều ảnh vào đây (tối đa ${MAX_IMAGES} ảnh/bài)`, `Drop multiple images here (up to ${MAX_IMAGES} per post)`)
             }
-            subtitle="JPG, PNG, WebP tĩnh · mỗi ảnh ≤5MB và ≤16 triệu pixel."
-            buttonLabel={selectedPhotos.length > 0 ? "Thêm ảnh khác" : "Chọn ảnh từ thiết bị"}
+            subtitle={tr(locale, "JPG, PNG, WebP tĩnh · mỗi ảnh ≤5MB và ≤16 triệu pixel.", "JPG, PNG or static WebP · each ≤5MB and ≤16MP.")}
+            buttonLabel={selectedPhotos.length > 0 ? tr(locale, "Thêm ảnh khác", "Add more images") : tr(locale, "Chọn ảnh từ thiết bị", "Choose from device")}
             onFiles={handleIncomingImages}
           />
 
           {selectedPhotos.length > 0 && (
             <p className="mt-2 text-xs text-muted">
-              Đã chọn {selectedPhotos.length} ảnh mới ({formatFileSize(selectedTotalBytes)}). Nhấn
-              vào ảnh để xem lớn, hoặc dùng nút thay thế / xóa trên từng ảnh.
+              {tr(locale, "Đã chọn", "Selected")} {selectedPhotos.length} {tr(locale, "ảnh mới", "new images")} ({formatFileSize(selectedTotalBytes)}). {tr(locale, "Nhấn vào ảnh để xem lớn, hoặc dùng nút thay thế / xóa trên từng ảnh.", "Open an image to preview it, or replace/remove it with the controls.")}
             </p>
           )}
 
@@ -496,13 +499,12 @@ export function Composer({
           )}
           {likelyOverQuota && (
             <p role="alert" className="mt-2 text-xs text-warning">
-              Dung lượng ảnh vừa chọn ({formatFileSize(selectedTotalBytes)}) lớn hơn dung lượng còn
-              lại — hệ thống sẽ kiểm tra lại sau khi nén WebP trên server.
+              {tr(locale, `Dung lượng ảnh vừa chọn (${formatFileSize(selectedTotalBytes)}) lớn hơn dung lượng còn lại — hệ thống sẽ kiểm tra lại sau khi nén WebP trên server.`, `The selected images (${formatFileSize(selectedTotalBytes)}) exceed your remaining quota; the server will check again after WebP compression.`)}
             </p>
           )}
 
           {selectedPhotos.length > 0 && (
-            <div className={styles.previewGrid} aria-label="Ảnh xem trước">
+            <div className={styles.previewGrid} aria-label={tr(locale, "Ảnh xem trước", "Image previews")}>
               {selectedPhotos.map((item) => (
                 <div key={item.id} className={styles.previewItem}>
                   <button
@@ -546,7 +548,7 @@ export function Composer({
 
         <div>
           <label htmlFor={`composer-visibility-${variant}`} className={styles.fieldLabel}>
-            Ai có thể xem khi bài được xuất bản?
+            {tr(locale, "Ai có thể xem khi bài được xuất bản?", "Who can see this when it is published?")}
           </label>
           <select
             id={`composer-visibility-${variant}`}
@@ -555,25 +557,23 @@ export function Composer({
             onChange={(e) => setVisibility(e.target.value as "public" | "private")}
             className={styles.searchSelect}
           >
-            <option value="public">Công khai · Mọi người</option>
-            <option value="private">Riêng tư · Chỉ mình tôi</option>
+            <option value="public">{tr(locale, "Công khai · Mọi người", "Public · Everyone")}</option>
+            <option value="private">{tr(locale, "Riêng tư · Chỉ mình tôi", "Private · Only me")}</option>
           </select>
           <span className="mt-1.5 block text-xs leading-6 text-muted">
-            Bản nháp và bài chờ duyệt chưa xuất hiện công khai, kể cả khi chọn Công khai. Admin có
-            thể xem nội dung để kiểm duyệt.
+            {tr(locale, "Bản nháp và bài chờ duyệt chưa xuất hiện công khai, kể cả khi chọn Công khai. Admin có thể xem nội dung để kiểm duyệt.", "Drafts and pending posts stay private even when Public is selected. Admins can review the content.")}
           </span>
         </div>
       </fieldset>
 
       {state.error && (
         <p role="alert" className={styles.error}>
-          {state.error}
+          {localizeMessage(locale, state.error)}
         </p>
       )}
-      {post && <PostStateNotice status={post.status} visibility={post.visibility} />}
+      {post && <PostStateNotice language={locale} status={post.status} visibility={post.visibility} />}
       <p className="text-xs leading-6 text-muted">
-        Nội dung có thể được Admin ẩn hoặc yêu cầu duyệt lại. Không đăng thông tin nhạy cảm hay nội
-        dung vi phạm.
+        {tr(locale, "Nội dung có thể được Admin ẩn hoặc yêu cầu duyệt lại. Không đăng thông tin nhạy cảm hay nội dung vi phạm.", "Content may be hidden or sent back for review. Do not post sensitive or abusive content.")}
       </p>
     </>
   );
@@ -591,10 +591,10 @@ export function Composer({
         {pending && activeIntent === "publish" ? (
           <>
             <span className={styles.btnSpinner} aria-hidden="true" />
-            Đang đăng bài…
+            {tr(locale, "Đang đăng bài…", "Publishing…")}
           </>
         ) : (
-          "Đăng bài"
+          tr(locale, "Đăng bài", "Publish")
         )}
       </button>
       <button
@@ -608,15 +608,15 @@ export function Composer({
         {pending && activeIntent === "draft" ? (
           <>
             <span className={styles.btnSpinner} aria-hidden="true" />
-            Đang lưu nháp…
+            {tr(locale, "Đang lưu nháp…", "Saving draft…")}
           </>
         ) : (
-          "Lưu nháp"
+          tr(locale, "Lưu nháp", "Save draft")
         )}
       </button>
       {pending && (
         <span className="text-xs text-muted" aria-live="polite">
-          Đang tải lên và xử lý, vui lòng không đóng cửa sổ…
+          {tr(locale, "Đang tải lên và xử lý, vui lòng không đóng cửa sổ…", "Uploading and processing; please keep this window open…")}
         </span>
       )}
     </div>
@@ -649,7 +649,7 @@ export function Composer({
                   onClick={() => setLightboxPhoto(null)}
                   className={uploadStyles.coverOverlayBtn}
                 >
-                  Đóng
+                  {tr(locale, "Đóng", "Close")}
                 </button>
               </div>
             </div>

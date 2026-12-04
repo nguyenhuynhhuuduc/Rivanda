@@ -6,11 +6,11 @@ import { loginAction, type AuthState } from "@/app/(auth)/actions";
 import { PasswordField } from "./PasswordField";
 import { inputCls, linkCls, primaryBtnCls } from "./styles";
 import type { Language } from "@/lib/i18n";
-import { t } from "@/lib/i18n";
+import { localizeMessage, t } from "@/lib/i18n";
 
 export function LoginForm({ next, initialError, language }: { next: string; initialError?: string; language: Language }) {
   const [state, action, pending] = useActionState<AuthState, FormData>(loginAction, {});
-  const error = state.error ?? initialError;
+  const error = localizeMessage(language, state.error ?? initialError);
 
   return (
     <form action={action} className="space-y-4">

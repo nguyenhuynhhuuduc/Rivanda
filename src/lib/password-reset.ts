@@ -6,6 +6,8 @@ import { isSmtpConfigured, sendMail } from "./mail";
 import { findUserByEmail } from "./users";
 import { revokeAllSessionsOnConnection, sessionRegistryEnabled } from "./session-registry";
 import { logActivity } from "./activity";
+import type { Language } from "./i18n";
+import { tr } from "./i18n";
 
 const hash = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -33,7 +35,7 @@ async function withResetLock<T>(userId: string, task: () => Promise<T>): Promise
 }
 
 /** Tạo liên kết đặt lại mật khẩu và gửi qua email, không làm lộ email tồn tại. */
-export async function requestPasswordReset(email: string): Promise<ResetRequestResult> {
+export async function requestPasswordReset(email: string, language: Language = "vi"): Promise<ResetRequestResult> {
   // Không tạo token nếu SMTP chưa hợp lệ đầy đủ.
   if (!isSmtpConfigured()) return "unavailable";
   const user = await findUserByEmail(email);
@@ -57,8 +59,8 @@ export async function requestPasswordReset(email: string): Promise<ResetRequestR
     const link = `${appUrl()}/reset-password?token=${token}`;
     const sent = await sendMail(
       user.email,
-      "Đặt lại mật khẩu",
-      `Xin chào,\n\nBạn (hoặc ai đó) vừa yêu cầu đặt lại mật khẩu. Bấm vào liên kết dưới đây trong vòng 1 giờ:\n\n${link}\n\nNếu không phải bạn, hãy bỏ qua email này.`
+      tr(language, "Đặt lại mật khẩu", "Reset your password"),
+      `${tr(language, "Xin chào,", "Hello,")}\n\n${tr(language, "Bạn (hoặc ai đó) vừa yêu cầu đặt lại mật khẩu. Bấm vào liên kết dưới đây trong vòng 1 giờ:", "You (or someone else) requested a password reset. Open the link below within 1 hour:")}\n\n${link}\n\n${tr(language, "Nếu không phải bạn, hãy bỏ qua email này.", "If you did not request this, you can ignore this email.")}`
     );
     if (sent) return "accepted";
 

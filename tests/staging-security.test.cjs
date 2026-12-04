@@ -12,6 +12,7 @@ function mockedRequire(id, mocks) {
   if (id === './runtime' || id === '@/lib/runtime') return { isQaRuntime: false, runtimeCookieName: name => name };
   if (id === './session-registry' || id === '@/lib/session-registry') return { sessionRegistryEnabled: () => false, newSessionId: () => 'A'.repeat(43), createSessionRecord: async () => {}, validateSessionRecord: async () => true, revokeSession: async () => false, revokeAllSessionsOnConnection: async () => 0 };
   if (id === './auth-persistence' || id === '@/lib/auth-persistence') return { authPersistenceEnabled: () => false, reservePersistentRateLimit: async () => ({ ok: true }) };
+  if (id === './i18n' || id === '@/lib/i18n') return { tr: (language, vi, en) => language === 'en' ? en : vi };
   return require(id);
 }
 function load(file, mocks = {}, env = {}, extra = {}) {

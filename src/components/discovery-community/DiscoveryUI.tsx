@@ -1,7 +1,8 @@
 import type { PostState } from "@/lib/discovery-community/model";
-import { STATE_LABEL } from "@/lib/discovery-community/model";
 import { safeNext } from "@/lib/url";
 import styles from "./Discovery.module.css";
+import type { Language } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
 
 export function discoveryLoginHref(returnTo = "/discovery") {
   return `/login?next=${encodeURIComponent(safeNext(returnTo))}`;
@@ -22,13 +23,13 @@ export function DiscoveryIcon({ name, className = "" }: { name: "feed" | "spark"
   return <svg className={`${styles.icon} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-export function PostStateBadge({ status, visibility }: { status: PostState; visibility: "public" | "private" }) {
+export function PostStateBadge({ status, visibility, language = "vi" }: { status: PostState; visibility: "public" | "private"; language?: Language }) {
   // A draft with public as its intended audience is still not publicly visible.
-  const label = status === "published" ? (visibility === "public" ? "Công khai" : "Riêng tư · Chỉ mình tôi") : STATE_LABEL[status];
+  const label = status === "published" ? (visibility === "public" ? tr(language, "Công khai", "Public") : tr(language, "Riêng tư · Chỉ mình tôi", "Private · Only me")) : ({ draft: tr(language, "Bản nháp", "Draft"), pending: tr(language, "Chờ duyệt", "Pending review"), rejected: tr(language, "Từ chối", "Rejected"), hidden: tr(language, "Đã ẩn", "Hidden"), deleted: tr(language, "Đã xóa", "Deleted"), published: tr(language, "Đã đăng", "Published") } as Record<PostState, string>)[status];
   return <span className={`${styles.badge} ${status !== "published" ? styles.reviewBadge : ""}`}><DiscoveryIcon name={status === "published" && visibility === "public" ? "globe" : "lock"} />{label}</span>;
 }
 
-export function PostStateNotice({ status, visibility }: { status: PostState; visibility: "public" | "private" }) {
+export function PostStateNotice({ status, visibility, language = "vi" }: { status: PostState; visibility: "public" | "private"; language?: Language }) {
   const messages: Record<PostState, string> = {
     draft: "Bản nháp chưa xuất bản. Khách và thành viên khác không thể xem bài này.",
     pending: "Bài đang chờ Admin duyệt và chưa xuất hiện trên Newsfeed công khai.",
@@ -37,5 +38,6 @@ export function PostStateNotice({ status, visibility }: { status: PostState; vis
     deleted: "Bài đã xóa mềm và không còn xuất hiện công khai.",
     published: visibility === "private" ? "Bài riêng tư: chỉ bạn và Admin có quyền kiểm duyệt được xem." : "Bài đã xuất bản và mọi người có thể xem.",
   };
-  return <p className={styles.stateNotice}>{messages[status]}</p>;
+  const english: Record<PostState, string> = { draft: "This draft is not published. Guests and other members cannot see it.", pending: "This post is awaiting Admin review and is not in the public feed.", rejected: "This post was rejected. Review the reason, edit it and submit again.", hidden: "This post is hidden from the community. Its content and moderation history are preserved.", deleted: "This post was soft-deleted and is no longer public.", published: visibility === "private" ? "Private post: only you and authorized Admin moderators can see it." : "This post is published and visible to everyone." };
+  return <p className={styles.stateNotice}>{language === "en" ? english[status] : messages[status]}</p>;
 }

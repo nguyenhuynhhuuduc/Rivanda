@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { PasswordField } from "./PasswordField";
 import { inputCls, linkCls, primaryBtnCls } from "./styles";
 import type { Language } from "@/lib/i18n";
-import { tr } from "@/lib/i18n";
+import { localizeMessage, tr } from "@/lib/i18n";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -122,6 +122,7 @@ export function RegisterForm({ next, initialError, language }: { next: string; i
           password,
           confirmPassword,
           agree,
+          language,
           ...(isResend && sessionId ? { resend: true, sessionId } : {}),
         }),
       });
@@ -140,7 +141,7 @@ export function RegisterForm({ next, initialError, language }: { next: string; i
         if (typeof data.retryAfterSeconds === "number" && data.retryAfterSeconds > 0) {
           setResendLeft(data.retryAfterSeconds);
         }
-        setServerError(data.error || tr(language, "Chưa thể gửi mã xác thực lúc này.", "Unable to send a verification code right now."));
+        setServerError(localizeMessage(language, data.error) || tr(language, "Chưa thể gửi mã xác thực lúc này.", "Unable to send a verification code right now."));
         return;
       }
 
@@ -209,7 +210,7 @@ export function RegisterForm({ next, initialError, language }: { next: string; i
 
       if (!res.ok || !data.ok) {
         if (data.locked) setSessionLocked(true);
-        setServerError(data.error || tr(language, "Mã xác thực không hợp lệ.", "The verification code is invalid."));
+        setServerError(localizeMessage(language, data.error) || tr(language, "Mã xác thực không hợp lệ.", "The verification code is invalid."));
         return;
       }
 

@@ -1,5 +1,7 @@
 import { Container, Eyebrow } from "@/components/ui/kit";
 import styles from "./FounderPage.module.css";
+import type { Language } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
 
 const SKILLS = [
   {
@@ -47,22 +49,27 @@ const SKILLS = [
   },
 ];
 
-export function FounderSkills() {
+export function FounderSkills({ language = "vi" }: { language?: Language }) {
+  const skills = SKILLS.map((skill) => ({ ...skill,
+    tag: skill.key === "linux" ? tr(language, "Hệ thống & Môi trường", "Systems & Environment") : skill.key === "photography" ? tr(language, "Kể chuyện bằng hình ảnh", "Visual Storytelling") : tr(language, "Con người & Hợp tác", "People & Collaboration"),
+    description: skill.key === "linux" ? tr(language, skill.description, "Linux operating systems, command-line environments, system administration and the tools used to build and run technology products.") : skill.key === "photography" ? tr(language, skill.description, "Photography, light, composition and expressive visual storytelling for every journey and product.") : tr(language, skill.description, "Clear communication, listening, community connection and effective collaboration while building products."),
+    highlights: skill.key === "linux" ? [tr(language, "Hệ điều hành Linux", "Linux systems"), "Command Line & Tools", tr(language, "Vận hành hệ thống", "System operations")] : skill.key === "photography" ? [tr(language, "Bố cục & Ánh sáng", "Composition & light"), tr(language, "Góc nhìn nghệ thuật", "Artistic perspective"), tr(language, "Sáng tạo hình ảnh", "Visual creativity")] : [tr(language, "Giao tiếp rõ ràng", "Clear communication"), tr(language, "Kết nối cộng đồng", "Community connection"), tr(language, "Trao đổi & Hợp tác", "Collaboration")],
+  }));
   return (
     <section id="skills" aria-labelledby="founder-skills-heading" className="border-b border-line py-16 sm:py-20">
       <Container>
         <div className="max-w-2xl">
           <Eyebrow>Core Focus</Eyebrow>
           <h2 id="founder-skills-heading" className="mt-3 font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">
-            Kỹ năng &amp; Lĩnh vực yêu thích
+            {tr(language, "Kỹ năng & Lĩnh vực yêu thích", "Skills & Areas of focus")}
           </h2>
           <p className="mt-3 text-base leading-relaxed text-muted">
-            Ba trụ cột định hình cách xây dựng sản phẩm, quản trị hệ thống và kết nối cộng đồng.
+            {tr(language, "Ba trụ cột định hình cách xây dựng sản phẩm, quản trị hệ thống và kết nối cộng đồng.", "Three pillars shape how I build products, run systems and connect communities.")}
           </p>
         </div>
 
         <div className="mt-10 grid gap-6 md:grid-cols-3">
-          {SKILLS.map((skill) => (
+          {skills.map((skill) => (
             <article key={skill.key} className={`${styles.skillCard} flex flex-col p-6`}>
               <div className="flex items-center justify-between gap-3">
                 <span className={`${styles.skillIconWrap} grid h-11 w-11 place-items-center rounded-xl border border-gold/40 bg-gold/12 text-link`}>

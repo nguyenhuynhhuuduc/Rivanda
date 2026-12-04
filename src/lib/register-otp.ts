@@ -1,6 +1,8 @@
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 
 export const OTP_TTL_MS = 5 * 60 * 1000; // 5 phút
+import type { Language } from "./i18n";
+import { tr } from "./i18n";
 export const RESEND_COOLDOWN_MS = 60 * 1000; // 60 giây giữa các lần gửi mã
 export const MAX_VERIFY_ATTEMPTS = 5;
 const RATE_WINDOW_MS = 15 * 60 * 1000; // 15 phút
@@ -404,20 +406,20 @@ export function verifyAndConsumePendingOtp(
   };
 }
 
-export function buildOtpEmailContent(otp: string, firstName: string): {
+export function buildOtpEmailContent(otp: string, firstName: string, language: Language = "vi"): {
   subject: string;
   text: string;
   html: string;
 } {
   const safeName = firstName.replace(/[<>&"]/g, "");
-  const subject = "Mã xác thực đăng ký tài khoản TheLiems";
+  const subject = tr(language, "Mã xác thực đăng ký tài khoản TheLiems", "TheLiems account verification code");
   const text = [
-    `Xin chào ${firstName},`,
+    `${tr(language, "Xin chào", "Hello")} ${firstName},`,
     "",
-    `Mã xác thực (OTP) để hoàn tất đăng ký tài khoản TheLiems của bạn là: ${otp}`,
+    `${tr(language, "Mã xác thực (OTP) để hoàn tất đăng ký tài khoản TheLiems của bạn là", "Your TheLiems verification code (OTP) is")}: ${otp}`,
     "",
-    "Mã có hiệu lực trong 5 phút và chỉ dùng cho phiên đăng ký hiện tại.",
-    "Tuyệt đối không chia sẻ mã này cho bất kỳ ai. Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.",
+    tr(language, "Mã có hiệu lực trong 5 phút và chỉ dùng cho phiên đăng ký hiện tại.", "This code is valid for 5 minutes and only for this registration session."),
+    tr(language, "Tuyệt đối không chia sẻ mã này cho bất kỳ ai. Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.", "Never share this code. If you did not request it, you can ignore this email."),
     "",
     "— TheLiems",
   ].join("\n");
@@ -425,13 +427,13 @@ export function buildOtpEmailContent(otp: string, firstName: string): {
   const html = `
     <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px;background:#0f1d30;color:#f4f1ea;border-radius:16px;border:1px solid #2b3d57;">
       <p style="margin:0 0 12px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#d1a974;font-weight:700;">THELIEMS</p>
-      <h1 style="margin:0 0 14px;font-size:22px;font-weight:700;color:#f6f2ea;">Xác thực địa chỉ email của bạn</h1>
-      <p style="margin:0 0 20px;font-size:14px;line-height:1.65;color:#cbd5e1;">Xin chào ${safeName}, nhập mã xác thực 6 chữ số bên dưới để hoàn tất tạo tài khoản:</p>
+      <h1 style="margin:0 0 14px;font-size:22px;font-weight:700;color:#f6f2ea;">${tr(language, "Xác thực địa chỉ email của bạn", "Verify your email address")}</h1>
+      <p style="margin:0 0 20px;font-size:14px;line-height:1.65;color:#cbd5e1;">${tr(language, "Xin chào", "Hello")} ${safeName}, ${tr(language, "nhập mã xác thực 6 chữ số bên dưới để hoàn tất tạo tài khoản:", "enter the 6-digit code below to finish creating your account:")}</p>
       <div style="margin:0 0 20px;padding:18px;text-align:center;background:#172d46;border:1px solid #b58b57;border-radius:12px;">
         <span style="font-family:'JetBrains Mono',Consolas,monospace;font-size:30px;font-weight:700;letter-spacing:0.32em;color:#f6f2ea;">${otp}</span>
       </div>
-      <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#94a3b8;">Mã có hiệu lực trong <strong style="color:#f4f1ea;">5 phút</strong> và chỉ áp dụng cho phiên đăng ký hiện tại.</p>
-      <p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;">Nếu bạn không thực hiện đăng ký trên TheLiems, vui lòng bỏ qua email này.</p>
+      <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#94a3b8;">${tr(language, "Mã có hiệu lực trong", "This code is valid for")} <strong style="color:#f4f1ea;">5 ${tr(language, "phút", "minutes")}</strong> ${tr(language, "và chỉ áp dụng cho phiên đăng ký hiện tại.", "and only for this registration session.")}</p>
+      <p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;">${tr(language, "Nếu bạn không thực hiện đăng ký trên TheLiems, vui lòng bỏ qua email này.", "If you did not register on TheLiems, you can ignore this email.")}</p>
     </div>
   `.trim();
 
