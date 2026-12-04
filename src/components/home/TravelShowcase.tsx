@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent, type P
 import { SocialIcons } from "@/components/SocialIcons";
 import { journeyHref, swipeStep, wrapIndex, type JourneyPreview } from "@/lib/journeystory-view";
 import type { HomeSettings } from "@/lib/settings";
+import type { Language } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { HOME_DEFAULT_BACKGROUND, homeBackgroundFile } from "@/lib/home-background";
 import styles from "./TravelShowcase.module.css";
 
@@ -37,9 +39,14 @@ function splitShowcaseTitle(title: string): {
   const density = clean.length > 24 ? "long" : clean.length > 13 ? "medium" : "short";
   return { main: clean, sub: null, density };
 }
-export function TravelShowcase({ journeys, settings: s, ctaHref, ctaLabel, unavailable, children }: {
-  journeys: JourneyPreview[]; settings: HomeSettings; ctaHref: string; ctaLabel: string; unavailable?: boolean; children: ReactNode;
+export function TravelShowcase({ language, journeys, settings: s, ctaHref, ctaLabel, unavailable, children }: {
+  language: Language; journeys: JourneyPreview[]; settings: HomeSettings; ctaHref: string; ctaLabel: string; unavailable?: boolean; children: ReactNode;
 }) {
+  const destinations = [
+    { number: "01", href: "/discovery", name: "Discovery", text: t(language, "home.communityText"), label: t(language, "home.communityLabel") },
+    { number: "02", href: "/cyber-lab", name: "Cyber Lab", text: t(language, "home.cyberText"), label: t(language, "home.cyberLabel") },
+    { number: "03", href: "/documents/blog", name: "Blog", text: t(language, "home.blogText"), label: t(language, "home.blogLabel") },
+  ];
   const [position, setActive] = useState(0), [dir, setDir] = useState<1 | -1>(1), [failed, setFailed] = useState<Record<string, boolean>>({});
   const canvas = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null), buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -107,9 +114,9 @@ export function TravelShowcase({ journeys, settings: s, ctaHref, ctaLabel, unava
           {trip ? <Link className={styles.seeMore} href={journeyHref(trip.slug)}>See more <span aria-hidden="true">↗</span><span className="sr-only">: {trip.title}</span></Link>
             : <Link className={styles.seeMore} href={ctaHref}>{ctaLabel} <span aria-hidden="true">↗</span></Link>}
         </div>
-        {unavailable && <p className={styles.notice} role="status">Chưa tải được hành trình. Bạn có thể thử lại sau.</p>}
+        {unavailable && <p className={styles.notice} role="status">{t(language, "home.tryAgain")}</p>}
       </div>
-      {count > 0 && <div className={styles.carousel} role="region" aria-roledescription="carousel" aria-label="Chọn hành trình" onKeyDown={keyboard}>
+      {count > 0 && <div className={styles.carousel} role="region" aria-roledescription="carousel" aria-label={t(language, "home.chooseJourney")} onKeyDown={keyboard}>
         <div ref={track} className={styles.track} onPointerDown={e => { swiped.current = false; start.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={pointerEnd} onPointerCancel={() => { start.current = null; }}>
           {journeys.map((j, i) => {
             const cardTitle = splitShowcaseTitle(j.title);
@@ -127,8 +134,8 @@ export function TravelShowcase({ journeys, settings: s, ctaHref, ctaLabel, unava
           })}
         </div>
         <div className={styles.controls}>
-          <button type="button" className={styles.prevBtn} aria-label="Hành trình trước" disabled={count < 2} onClick={() => choose(active - 1, -1)}><span aria-hidden="true">←</span></button>
-          <button type="button" className={styles.nextBtn} aria-label="Hành trình tiếp theo" disabled={count < 2} onClick={() => choose(active + 1, 1)}><span aria-hidden="true">→</span></button>
+          <button type="button" className={styles.prevBtn} aria-label={t(language, "home.prev")} disabled={count < 2} onClick={() => choose(active - 1, -1)}><span aria-hidden="true">←</span></button>
+          <button type="button" className={styles.nextBtn} aria-label={t(language, "home.next")} disabled={count < 2} onClick={() => choose(active + 1, 1)}><span aria-hidden="true">→</span></button>
           <span className={styles.progress} aria-hidden="true"><span style={{ width: `${(active + 1) / count * 100}%` }} /></span>
           <span className={styles.counter} aria-live="polite" aria-atomic="true"><span className={styles.counterMask}><strong key={active} className={styles.counterNum}>{String(active + 1).padStart(2, "0")}</strong></span><span> / {String(count).padStart(2, "0")}</span><span className="sr-only"> · {trip.title}</span></span>
         </div>
@@ -138,8 +145,8 @@ export function TravelShowcase({ journeys, settings: s, ctaHref, ctaLabel, unava
       <span className={styles.destinationMeta}>{d.number} / {d.label}<span aria-hidden="true">↗</span></span><h2>{d.name}</h2><p>{d.text}</p>
     </Link>)}</div>
     <div className={styles.connections}>
-      <div><Link href={ctaHref}>{ctaLabel} ↗</Link><Link href="/about">Câu chuyện của tôi →</Link><Link href="/contact">Liên hệ →</Link></div>
-      <div><span>Kết nối và chia sẻ</span><SocialIcons instagramUrl={s.instagramUrl} xUrl={s.xUrl} facebookUrl={s.facebookUrl} /></div>
+      <div><Link href={ctaHref}>{ctaLabel} ↗</Link><Link href="/about">{t(language, "home.myStory")} →</Link><Link href="/contact">{t(language, "home.contact")} →</Link></div>
+      <div><span>{t(language, "home.connect")}</span><SocialIcons instagramUrl={s.instagramUrl} xUrl={s.xUrl} facebookUrl={s.facebookUrl} /></div>
     </div>
     <div className={styles.sections}>{children}</div>
   </div>;
