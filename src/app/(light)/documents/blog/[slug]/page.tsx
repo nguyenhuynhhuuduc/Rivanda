@@ -33,7 +33,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   const displayPost = { ...post, viewCount: (post.viewCount ?? 0) + 1 };
 
   const visibleTopic = topic && topic.isVisible && !topic.deletedAt ? topic : null;
-  const authorLabel = record.authorName || "Thành viên Rivanda";
+  const authorLabel = record.authorName || "Thành viên TheLiems";
   const postSlug = post.slug ?? slug;
 
   const eyebrow = (

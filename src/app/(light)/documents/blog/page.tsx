@@ -8,7 +8,7 @@ import { getCurrentUser } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Blog",
-  description: "Chia sẻ kinh nghiệm du lịch, nấu ăn, đời sống, làm đẹp, sức khỏe và những góc nhìn đáng đọc trên Rivanda.",
+  description: "Chia sẻ kinh nghiệm du lịch, nấu ăn, đời sống, làm đẹp, sức khỏe và những góc nhìn đáng đọc trên TheLiems.",
   alternates: { canonical: "/documents/blog" },
 };
 const PAGE_SIZE = 12;
@@ -89,12 +89,12 @@ export default async function BlogPage({
       {/* Editorial Masthead */}
       <header className="mt-6 flex flex-col gap-6 border-b border-line pb-8 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
-          <Eyebrow>Rivanda Journal · Blog</Eyebrow>
+          <Eyebrow>TheLiems Journal · Blog</Eyebrow>
           <h1 className="mt-3 font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
             Blog &amp; Chia sẻ
           </h1>
           <p className="mt-3.5 font-serif text-lg leading-relaxed text-muted sm:text-xl">
-            Không gian lưu giữ trải nghiệm du lịch, ẩm thực, lối sống, làm đẹp và sức khỏe từ cộng đồng Rivanda.
+            Không gian lưu giữ trải nghiệm du lịch, ẩm thực, lối sống, làm đẹp và sức khỏe từ cộng đồng TheLiems.
           </p>
         </div>
 

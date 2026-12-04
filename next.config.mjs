@@ -29,6 +29,7 @@ const nextConfig = {
       { source: "/document", destination: "/resources", permanent: true },
       { source: "/document/:slug", destination: "/documents/blog/:slug", permanent: true },
       { source: "/shopping", destination: "/shop", permanent: true },
+      { source: "/blog", destination: "/documents/blog", permanent: true },
       // Chỉ chuyển các route thư viện cũ; /discovery dành riêng cho cộng đồng.
       ...["explore", "trending", "journeys", "albums", "locations"].map((section) => ({
         source: `/discovery/${section}`, destination: `/journeystory/${section}`, permanent: true,

@@ -24,7 +24,7 @@ export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry
       aria-hidden="true"
       className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-navy/10 via-card to-gold/15 px-6 text-center"
     >
-      <span className="text-[11px] font-medium uppercase tracking-[0.26em] text-link">Rivanda</span>
+      <span className="text-[11px] font-medium uppercase tracking-[0.26em] text-link">TheLiems</span>
       <span className="font-display text-2xl font-semibold tracking-tight text-fg/75">
         {topic?.name || "Blog"}
       </span>
@@ -77,7 +77,7 @@ export function BlogListItem({ entry, featured = false }: { entry: BlogListEntry
             </h2>
 
             <p className="mt-3.5 line-clamp-3 break-words font-serif text-base leading-relaxed text-muted sm:text-lg">
-              {post.summary || "Khám phá bài viết chi tiết trên Rivanda Blog."}
+              {post.summary || "Khám phá bài viết chi tiết trên TheLiems Blog."}
             </p>
 
             {post.tags.length > 0 && (

@@ -44,7 +44,7 @@ export async function BlogRelatedPosts({
                       aria-hidden="true"
                       className="flex aspect-[16/10] w-full items-center justify-center bg-gradient-to-br from-navy/10 via-card to-gold/15"
                     >
-                      <span className="font-display text-lg font-semibold tracking-wide text-muted/80">Rivanda Blog</span>
+                      <span className="font-display text-lg font-semibold tracking-wide text-muted/80">TheLiems Blog</span>
                     </div>
                   )}
                 </Link>
