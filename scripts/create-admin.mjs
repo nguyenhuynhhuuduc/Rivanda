@@ -19,12 +19,52 @@ function hashPassword(password) {
 }
 
 async function promptNewPassword(rl, label = "Mật khẩu mới (8-128 ký tự): ") {
-  const password = await rl.question(label);
+  const password = await hiddenQuestion(label);
   if (password.length < 8) throw new Error("Mật khẩu cần ít nhất 8 ký tự.");
   if (password.length > 128) throw new Error("Mật khẩu quá dài (tối đa 128 ký tự).");
-  const confirm = await rl.question("Nhập lại mật khẩu: ");
+  const confirm = await hiddenQuestion("Nhập lại mật khẩu: ");
   if (password !== confirm) throw new Error("Hai mật khẩu chưa khớp.");
   return password;
+}
+
+function hiddenQuestion(label) {
+  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== "function") {
+    throw new Error("Cần chạy trong terminal tương tác để nhập mật khẩu an toàn.");
+  }
+  return new Promise((resolve, reject) => {
+    let value = "";
+    const wasRaw = process.stdin.isRaw;
+    const onData = (chunk) => {
+      const text = String(chunk);
+      for (const char of text) {
+        if (char === "\u0003") {
+          cleanup();
+          reject(new Error("Đã hủy nhập mật khẩu."));
+          return;
+        }
+        if (char === "\r" || char === "\n") {
+          cleanup();
+          process.stdout.write("\n");
+          resolve(value);
+          return;
+        }
+        if (char === "\u007f") {
+          value = value.slice(0, -1);
+          continue;
+        }
+        value += char;
+      }
+    };
+    const cleanup = () => {
+      process.stdin.off("data", onData);
+      process.stdin.setRawMode(wasRaw ?? false);
+      process.stdin.pause();
+    };
+    process.stdout.write(label);
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.on("data", onData);
+  });
 }
 
 async function ignoreMissingTable(task) {
