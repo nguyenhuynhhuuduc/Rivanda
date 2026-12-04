@@ -6,7 +6,10 @@ const equal = (a: string, b: string) => timingSafeEqual(createHash("sha256").upd
 /** Cổng staging bảo vệ cả API/Server Action/file; quyền ứng dụng vẫn kiểm tra ở server. */
 export function proxy(request: NextRequest) {
   const staging = process.env.APP_ENV === "staging" || process.env.RAILWAY_ENVIRONMENT_NAME?.toLowerCase() === "staging";
-  if (!staging) return NextResponse.next();
+  // Public Beta is an explicit release switch. Keep it opt-in so a missing or
+  // malformed variable never disables the staging gate accidentally.
+  const publicBeta = process.env.PUBLIC_BETA === "true";
+  if (!staging || publicBeta) return NextResponse.next();
   const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow, noarchive", "Vary": "Authorization" };
   if (request.nextUrl.pathname === "/api/health" && ["GET", "HEAD"].includes(request.method)) return NextResponse.next({ headers });
   // Google OAuth branding requires public legal URLs. Keep this allowlist exact:

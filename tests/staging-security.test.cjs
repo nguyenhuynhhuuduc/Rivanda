@@ -172,6 +172,14 @@ test('staging gate đúng/sai secret, fail closed, production giữ quyền ứn
   assert.equal(load('src/proxy.ts', {}, { APP_ENV: 'production' }).proxy(request('x')).headers.get('x-middleware-next'), '1');
 });
 
+test('public beta chỉ bypass Basic Auth khi cờ explicit là true', () => {
+  const request = new NextRequest('https://qa.invalid/admin');
+  const publicGate = load('src/proxy.ts', {}, { ...gateEnv, PUBLIC_BETA: 'true' }).proxy;
+  assert.equal(publicGate(request).headers.get('x-middleware-next'), '1');
+  const malformed = load('src/proxy.ts', {}, { ...gateEnv, PUBLIC_BETA: 'TRUE ' }).proxy;
+  assert.equal(malformed(request).status, 401);
+});
+
 test('config fail closed: thiếu env, root DB user, volume lệch, OAuth nửa cấu hình', async () => {
   const { validateEnvironment } = await import(pathToFileURL(path.join(root, 'scripts/runtime-config.mjs')));
   const valid = { ...gateEnv, SESSION_SECRET: secret, APP_URL: 'https://qa.invalid', DB_HOST: 'db.internal', DB_PORT: '3306', DB_USER: 'app', DB_PASSWORD: 'synthetic', DB_NAME: 'staging', UPLOAD_DIR: path.resolve(root, 'uploads') };

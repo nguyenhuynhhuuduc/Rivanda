@@ -19,8 +19,10 @@ export function validateEnvironment(env) {
   if (env.UPLOAD_DIR && !path.isAbsolute(env.UPLOAD_DIR)) problems.push('UPLOAD_DIR phải là đường dẫn tuyệt đối.');
   if (env.RAILWAY_PROJECT_ID && (!env.RAILWAY_VOLUME_MOUNT_PATH || path.resolve(env.RAILWAY_VOLUME_MOUNT_PATH) !== path.resolve(env.UPLOAD_DIR || '.'))) problems.push('Railway Volume mount phải trùng UPLOAD_DIR.');
   if (env.RAILWAY_PROJECT_ID && !env.DB_HOST?.endsWith('.railway.internal')) problems.push('Bản cấu hình Railway này yêu cầu MySQL private *.railway.internal; chưa hỗ trợ cấu hình TLS cho DB public.');
+  const publicBeta = env.PUBLIC_BETA === 'true';
+  if (env.PUBLIC_BETA && !['true', 'false'].includes(String(env.PUBLIC_BETA).toLowerCase())) problems.push('PUBLIC_BETA chỉ nhận true hoặc false.');
   if (env.RAILWAY_ENVIRONMENT_NAME?.toLowerCase() === 'staging' && env.APP_ENV !== 'staging') problems.push('Railway staging phải đặt APP_ENV=staging.');
-  if (env.APP_ENV === 'staging') {
+  if (env.APP_ENV === 'staging' && !publicBeta) {
     if (!env.STAGING_AUTH_USERNAME || env.STAGING_AUTH_USERNAME.includes(':')) problems.push('STAGING_AUTH_USERNAME không hợp lệ.');
     if ((env.STAGING_AUTH_PASSWORD?.length ?? 0) < 20) problems.push('STAGING_AUTH_PASSWORD cần ít nhất 20 ký tự.');
   }
