@@ -16,7 +16,7 @@ function mockedRequire(id, mocks) {
   if (id === '@/lib/client-ip') return { resolveClientIp: () => 'unknown' };
   return require(id);
 }
-function load(file, mocks = {}, env = {}) {
+function load(file, mocks = {}, env = {}, globals = {}) {
   const source = fs.readFileSync(path.join(root, file), 'utf8');
   const code = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -27,6 +27,8 @@ function load(file, mocks = {}, env = {}) {
     require: id => mockedRequire(id, mocks),
     Buffer, URL, URLSearchParams, Response, Request, Headers, FormData, TextEncoder, Uint8Array,
     process: { env },
+    fetch: globals.fetch ?? fetch,
+    AbortSignal,
     console: { error() {} },
   }, { filename: file });
   return exports;
@@ -158,6 +160,40 @@ test('SMTP preflight phân biệt lỗi TLS khỏi lỗi network', async () => {
   const result = await mail.verifySmtpConnection();
   assert.equal(result.ok, false);
   assert.equal(result.code, 'TLS');
+});
+
+test('Resend gửi HTTPS qua adapter chung và không gọi SMTP', async () => {
+  let request = null;
+  let smtpCalls = 0;
+  const mail = load('src/lib/mail.ts', {
+    nodemailer: { createTransport: () => ({ sendMail: async () => { smtpCalls++; } }) },
+  }, {
+    EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'synthetic-resend-key', RESEND_FROM: 'TheLiems <noreply@example.invalid>',
+  }, {
+    fetch: async (url, init) => {
+      request = { url, init };
+      return { ok: true, status: 200 };
+    },
+  });
+  const result = await mail.sendMailDetailed('member@example.invalid', 'OTP', 'Nội dung thử nghiệm');
+  assert.equal(result.status, 'sent');
+  assert.equal(request.url, 'https://api.resend.com/emails');
+  assert.equal(request.init.method, 'POST');
+  assert.equal(request.init.headers['Content-Type'], 'application/json');
+  assert.match(request.init.headers.Authorization, /^Bearer /);
+  assert.equal(JSON.parse(request.init.body).from, 'TheLiems <noreply@example.invalid>');
+  assert.equal(smtpCalls, 0);
+});
+
+test('Resend thiếu cấu hình hoặc trả lỗi auth thì fail closed', async () => {
+  let calls = 0;
+  const missing = load('src/lib/mail.ts', {}, { EMAIL_PROVIDER: 'resend', RESEND_FROM: 'noreply@example.invalid' }, { fetch: async () => { calls++; return { ok: true, status: 200 }; } });
+  assert.equal(missing.isSmtpConfigured(), false);
+  assert.equal((await missing.sendMailDetailed('a@example.invalid', 'x', 'y')).status, 'failed');
+  assert.equal(calls, 0);
+
+  const rejected = load('src/lib/mail.ts', {}, { EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'synthetic-resend-key', RESEND_FROM: 'noreply@example.invalid' }, { fetch: async () => ({ ok: false, status: 401 }) });
+  assert.equal((await rejected.sendMailDetailed('a@example.invalid', 'x', 'y')).status, 'failed');
 });
 
 test('OTP đồng thời chỉ một lần xác minh thành công và email giữ branding TheLiems', () => {

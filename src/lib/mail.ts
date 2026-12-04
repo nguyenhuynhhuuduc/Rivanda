@@ -14,6 +14,18 @@ type SmtpConfig = {
   from: string;
 };
 
+type ResendConfig = {
+  apiKey: string;
+  from: string;
+};
+
+function activeProvider(): "smtp" | "resend" | null {
+  const provider = trimmedEnv("EMAIL_PROVIDER").toLowerCase();
+  if (!provider || provider === "smtp") return "smtp";
+  if (provider === "resend") return "resend";
+  return null;
+}
+
 function readSmtpConfig(): SmtpConfig | null {
   const host = trimmedEnv("SMTP_HOST");
   if (!host) return null;
@@ -39,6 +51,13 @@ function createSmtpTransport(config: SmtpConfig) {
   });
 }
 
+function readResendConfig(): ResendConfig | null {
+  const apiKey = trimmedEnv("RESEND_API_KEY");
+  const from = trimmedEnv("RESEND_FROM");
+  if (!apiKey || !from || from.length > 320 || !from.includes("@")) return null;
+  return { apiKey, from };
+}
+
 function smtpErrorCode(error: unknown): "CONFIGURATION" | "NETWORK" | "TLS" | "AUTHENTICATION" | "UNKNOWN" {
   const code = String((error as { code?: string })?.code ?? "").toUpperCase();
   const responseCode = Number((error as { responseCode?: number })?.responseCode ?? 0);
@@ -50,11 +69,14 @@ function smtpErrorCode(error: unknown): "CONFIGURATION" | "NETWORK" | "TLS" | "A
 }
 
 export function mailSenderAddress(): string {
+  if (activeProvider() === "resend") return trimmedEnv("RESEND_FROM");
   return trimmedEnv("EMAIL_FROM") || trimmedEnv("MAIL_FROM") || trimmedEnv("SMTP_USER");
 }
 
+/** Kept for existing callers; it means the selected mail provider is configured. */
 export function isSmtpConfigured(): boolean {
-  return readSmtpConfig() !== null;
+  const provider = activeProvider();
+  return provider === "smtp" ? readSmtpConfig() !== null : provider === "resend" && readResendConfig() !== null;
 }
 
 export type SmtpVerifyResult = { ok: true; code: "OK" } | { ok: false; code: "CONFIGURATION" | "NETWORK" | "TLS" | "AUTHENTICATION" | "UNKNOWN" };
@@ -87,9 +109,28 @@ export async function sendMailDetailed(
   text: string,
   html?: string,
 ): Promise<MailDeliveryResult> {
-  if (!isSmtpConfigured()) {
-    return { status: "failed" };
+  const provider = activeProvider();
+  if (provider === "resend") {
+    const config = readResendConfig();
+    if (!config) return { status: "failed" };
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ from: config.from, to, subject, text, ...(html ? { html } : {}) }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (response.ok) return { status: "sent" };
+      return { status: response.status === 408 || response.status === 429 || response.status >= 500 ? "unknown" : "failed" };
+    } catch (error) {
+      const code = String((error as { code?: string })?.code ?? "").toUpperCase();
+      return { status: ["ETIMEDOUT", "ESOCKET", "ECONNECTION", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ABORT_ERR"].includes(code) ? "unknown" : "failed" };
+    }
   }
+  if (provider !== "smtp") return { status: "failed" };
   const config = readSmtpConfig();
   if (!config) return { status: "failed" };
   try {
