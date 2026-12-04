@@ -1,9 +1,10 @@
 import { adminBtn, adminBtnGhost, Card, PageTitle } from "@/components/admin/ui";
+import { DeleteMemberButton } from "@/components/admin/DeleteMemberButton";
 import { getCurrentUser, requirePermission } from "@/lib/auth";
 import { listUsers } from "@/lib/admin-stats";
 import { formatDate } from "@/lib/format";
 import { ROLE_LABEL, ROLES } from "@/lib/permissions";
-import { setUserActiveAction, setUserRoleAction } from "../user-actions";
+import { deleteMemberAction, setUserActiveAction, setUserRoleAction } from "../user-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,10 @@ export default async function AdminUsersPage() {
                 <td className="px-4 py-3">{formatDate(u.lastLoginAt) || "Chưa"}</td>
                 <td className="px-4 py-3 text-right">
                   {u.id === me?.id ? <span className="text-muted/70">Bạn</span> : (
-                    <form action={setUserActiveAction.bind(null, u.id, !u.isActive)}><button className={adminBtnGhost}>{u.isActive ? "Khóa" : "Mở khóa"}</button></form>
+                    <div className="flex items-center justify-end gap-2">
+                      <form action={setUserActiveAction.bind(null, u.id, !u.isActive)}><button className={adminBtnGhost}>{u.isActive ? "Khóa" : "Mở khóa"}</button></form>
+                      {u.role === "member" && <DeleteMemberButton id={u.id} name={u.name} email={u.email} action={deleteMemberAction} />}
+                    </div>
                   )}
                 </td>
               </tr>

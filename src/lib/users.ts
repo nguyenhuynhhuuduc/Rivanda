@@ -1,4 +1,6 @@
 import { randomUUID } from "crypto";
+import path from "path";
+import { unlink } from "fs/promises";
 import type { RowDataPacket } from "mysql2";
 import type { PoolConnection } from "mysql2/promise";
 import { pool } from "./db";
@@ -6,6 +8,13 @@ import { allocateVirtualIp } from "./cyber-ip";
 import type { OAuthProfile, Provider } from "./oauth";
 import { authPersistenceEnabled } from "./auth-persistence";
 import { revokeAllSessionsOnConnection, sessionRegistryEnabled } from "./session-registry";
+
+// Keep this module usable by the isolated auth tests without importing the
+// upload/chat implementations (the paths are the same canonical namespaces).
+const MEMBER_UPLOAD_DIR = process.env.UPLOAD_DIR ?? path.join(typeof process.cwd === "function" ? process.cwd() : ".", "uploads");
+const MEMBER_PROFILE_COVER_DIR = path.join(MEMBER_UPLOAD_DIR, "profile-covers");
+const MEMBER_DOC_DIR = path.join(MEMBER_UPLOAD_DIR, "documents");
+const MEMBER_CHAT_ATTACH_DIR = path.join(MEMBER_UPLOAD_DIR, "chat-attachments");
 
 import type { Role } from "./permissions";
 export type { Role };
@@ -282,4 +291,165 @@ export async function setPasswordHash(id: string, hash: string, expectedHash?: s
 
 export async function setUserRole(id: string, role: Role): Promise<void> {
   await pool.query("UPDATE users SET role = ? WHERE id = ?", [role, id]);
+}
+
+export type MemberDeletionResult = {
+  deletedRows: number;
+  files: { root: string; name: string }[];
+};
+
+/**
+ * Permanently removes a member and only data owned by that member.  The
+ * operation is deliberately explicit (rather than disabling FK checks) so a
+ * schema drift or an unexpected reference aborts the transaction safely.
+ */
+export async function deleteMemberAccount(targetId: string, actorId: string): Promise<MemberDeletionResult> {
+  if (!/^[0-9a-f-]{36}$/i.test(targetId) || targetId === actorId) throw new Error("Không thể xóa tài khoản này.");
+  const connection = await pool.getConnection();
+  const files: { root: string; name: string }[] = [];
+  let deletedRows = 0;
+  const tables = new Map<string, boolean>();
+  const hasTable = async (name: string) => {
+    if (!tables.has(name)) {
+      const [rows] = await connection.query<RowDataPacket[]>(
+        "SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1", [name]);
+      tables.set(name, rows.length > 0);
+    }
+    return tables.get(name) === true;
+  };
+  const del = async (table: string, where: string, params: (string | number | null)[]) => {
+    if (!(await hasTable(table))) return;
+    const [result] = await connection.execute<any>(`DELETE FROM \`${table}\` WHERE ${where}`, params);
+    deletedRows += Number(result.affectedRows ?? 0);
+  };
+  const nul = async (table: string, column: string, where: string, params: (string | number | null)[]) => {
+    if (!(await hasTable(table))) return;
+    const [result] = await connection.execute<any>(`UPDATE \`${table}\` SET \`${column}\` = NULL WHERE ${where}`, params);
+    deletedRows += Number(result.affectedRows ?? 0);
+  };
+  try {
+    await connection.beginTransaction();
+    const [targetRows] = await connection.execute<RowDataPacket[]>(
+      "SELECT id, role, email, avatar_url FROM users WHERE id = ? FOR UPDATE", [targetId]);
+    const target = targetRows[0];
+    if (!target || target.role !== "member") throw new Error("Chỉ có thể xóa tài khoản Member.");
+
+    // Collect owned files before removing their database references. Names are
+    // constrained to the generated upload formats; no user supplied path is
+    // ever joined to the filesystem.
+    if (await hasTable("photos")) {
+      const [rows] = await connection.query<RowDataPacket[]>("SELECT image_file, thumb_file FROM photos WHERE uploader_id = ?", [targetId]);
+      for (const row of rows) for (const name of [row.image_file, row.thumb_file]) if (typeof name === "string" && /^[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/i.test(name)) files.push({ root: MEMBER_UPLOAD_DIR, name });
+    }
+    if (await hasTable("documents")) {
+      const [rows] = await connection.query<RowDataPacket[]>("SELECT stored_file FROM documents WHERE uploader_id = ?", [targetId]);
+      for (const row of rows) if (typeof row.stored_file === "string" && /^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/i.test(row.stored_file)) files.push({ root: MEMBER_DOC_DIR, name: row.stored_file });
+    }
+    if (await hasTable("posts")) {
+      const [rows] = await connection.query<RowDataPacket[]>("SELECT cover_file FROM posts WHERE author_id = ?", [targetId]);
+      for (const row of rows) if (typeof row.cover_file === "string" && /^[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/i.test(row.cover_file)) files.push({ root: MEMBER_UPLOAD_DIR, name: row.cover_file });
+    }
+    if (await hasTable("community_media")) {
+      const [rows] = await connection.query<RowDataPacket[]>("SELECT image_file, thumb_file, medium_file FROM community_media WHERE owner_id = ?", [targetId]);
+      for (const row of rows) for (const name of [row.image_file, row.thumb_file, row.medium_file]) if (typeof name === "string" && /^[0-9a-f-]{36}\.webp$/i.test(name)) files.push({ root: path.join(MEMBER_UPLOAD_DIR, "discovery-v3"), name });
+    }
+    if (await hasTable("community_storage_files")) {
+      const [rows] = await connection.query<RowDataPacket[]>("SELECT file_name FROM community_storage_files WHERE owner_id = ?", [targetId]);
+      for (const row of rows) if (typeof row.file_name === "string" && /^[0-9a-f-]{36}\.webp$/i.test(row.file_name)) files.push({ root: path.join(MEMBER_UPLOAD_DIR, "discovery-v3"), name: row.file_name });
+    }
+    if (typeof target.avatar_url === "string" && /^\/uploads\/[0-9a-f-]{36}\.webp$/i.test(target.avatar_url)) files.push({ root: MEMBER_UPLOAD_DIR, name: path.basename(target.avatar_url) });
+    if (await hasTable("users")) {
+      const [rows] = await connection.query<RowDataPacket[]>("SELECT profile_cover_file FROM users WHERE id = ?", [targetId]);
+      const cover = rows[0]?.profile_cover_file;
+      if (typeof cover === "string" && /^[0-9a-f-]{36}\.webp$/i.test(cover)) files.push({ root: MEMBER_PROFILE_COVER_DIR, name: cover });
+    }
+    if (await hasTable("message_attachments")) {
+      const [rows] = await connection.query<RowDataPacket[]>(
+        "SELECT a.stored_file FROM message_attachments a JOIN messages m ON m.id = a.message_id WHERE m.sender_id = ?", [targetId]);
+      for (const row of rows) if (typeof row.stored_file === "string" && /^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/i.test(row.stored_file)) files.push({ root: MEMBER_CHAT_ATTACH_DIR, name: row.stored_file });
+    }
+
+    // Null audit/reviewer/handler references so historical audit rows survive.
+    for (const [table, column] of [["activity_logs", "user_id"], ["blog_post_details", "reviewed_by"], ["blog_review_events", "actor_id"], ["community_posts", "reviewed_by"], ["community_reports", "handled_by"], ["reports", "handled_by"], ["community_comment_events", "actor_id"], ["community_review_events", "actor_id"]] as const) {
+      await nul(table, column, `\`${column}\` = ?`, [targetId]);
+    }
+
+    // Explicitly remove dependent rows whose FK is RESTRICT or has no cascade.
+    await del("community_reports", "reporter_id = ?", [targetId]);
+    await del("community_comment_events", "comment_id IN (SELECT id FROM community_comments WHERE user_id = ?)", [targetId]);
+    await del("community_reports", "comment_id IN (SELECT id FROM community_comments WHERE user_id = ?)", [targetId]);
+    // Replies must be removed before their parent comments (depth is capped at 2).
+    await del("community_comment_events", "comment_id IN (SELECT id FROM community_comments WHERE user_id = ? OR post_id IN (SELECT id FROM community_posts WHERE author_id = ?))", [targetId, targetId]);
+    if (await hasTable("community_comments")) {
+      // Preserve replies written by other members: detach them as new root
+      // comments before removing the deleted member's parent comment.
+      await connection.execute(
+        "UPDATE community_comments child JOIN community_comments parent ON parent.id = child.parent_id SET child.parent_id = NULL, child.depth = 1 WHERE parent.user_id = ? AND child.post_id NOT IN (SELECT id FROM community_posts WHERE author_id = ?)",
+        [targetId, targetId],
+      );
+    }
+    await del("community_comments", "depth = 2 AND (user_id = ? OR post_id IN (SELECT id FROM community_posts WHERE author_id = ?))", [targetId, targetId]);
+    await del("community_comments", "depth = 1 AND (user_id = ? OR post_id IN (SELECT id FROM community_posts WHERE author_id = ?))", [targetId, targetId]);
+    await del("community_reports", "post_id IN (SELECT id FROM community_posts WHERE author_id = ?)", [targetId]);
+    await del("community_post_tags", "post_id IN (SELECT id FROM community_posts WHERE author_id = ?)", [targetId]);
+    await del("community_likes", "user_id = ? OR post_id IN (SELECT id FROM community_posts WHERE author_id = ?)", [targetId, targetId]);
+    await del("community_saves", "user_id = ? OR post_id IN (SELECT id FROM community_posts WHERE author_id = ?)", [targetId, targetId]);
+    await del("community_review_events", "post_id IN (SELECT id FROM community_posts WHERE author_id = ?)", [targetId]);
+    await del("community_media", "owner_id = ? OR post_id IN (SELECT id FROM community_posts WHERE author_id = ?)", [targetId, targetId]);
+    await del("community_storage_files", "owner_id = ?", [targetId]);
+    await del("community_upload_batches", "owner_id = ?", [targetId]);
+    await del("community_posts", "author_id = ?", [targetId]);
+    await del("community_rate_buckets", "user_id = ?", [targetId]);
+
+    await del("post_tags", "post_id IN (SELECT id FROM posts WHERE author_id = ?)", [targetId]);
+    await del("blog_post_details", "post_id IN (SELECT id FROM posts WHERE author_id = ?)", [targetId]);
+    await del("blog_review_events", "post_id IN (SELECT id FROM posts WHERE author_id = ?)", [targetId]);
+    await del("posts", "author_id = ?", [targetId]);
+    await del("photo_likes", "user_id = ? OR photo_id IN (SELECT id FROM photos WHERE uploader_id = ?)", [targetId, targetId]);
+    await del("saved_photos", "user_id = ? OR photo_id IN (SELECT id FROM photos WHERE uploader_id = ?)", [targetId, targetId]);
+    await del("comments", "user_id = ? OR photo_id IN (SELECT id FROM photos WHERE uploader_id = ?)", [targetId, targetId]);
+    await del("photo_tags", "photo_id IN (SELECT id FROM photos WHERE uploader_id = ?)", [targetId]);
+    await del("album_photos", "photo_id IN (SELECT id FROM photos WHERE uploader_id = ?)", [targetId]);
+    await del("collection_photos", "photo_id IN (SELECT id FROM photos WHERE uploader_id = ?)", [targetId]);
+    await del("photos", "uploader_id = ?", [targetId]);
+    await del("status_updates", "author_id = ?", [targetId]);
+    await del("documents", "uploader_id = ?", [targetId]);
+
+    // Remove all user-owned interaction/auth rows before the final user delete.
+    await del("follows", "follower_id = ? OR followed_id = ?", [targetId, targetId]);
+    await del("reports", "reporter_id = ?", [targetId]);
+    await del("auth_oauth_flows", "user_id = ?", [targetId]);
+    // Keep shared conversations and the other participant's messages intact;
+    // deleting the member row is enough to revoke this user's access.
+    await del("message_attachments", "message_id IN (SELECT id FROM messages WHERE sender_id = ?)", [targetId]);
+    await del("messages", "sender_id = ?", [targetId]);
+    await del("conversation_members", "user_id = ?", [targetId]);
+    await del("password_reset_tokens", "user_id = ?", [targetId]);
+    await del("auth_reauth_grants", "user_id = ?", [targetId]);
+    if (sessionRegistryEnabled()) await revokeAllSessionsOnConnection(connection, targetId, "account_deleted");
+    await del("user_identities", "user_id = ?", [targetId]);
+    await del("user_virtual_ips", "user_id = ?", [targetId]);
+    await del("cyber_virtual_ips", "user_id = ?", [targetId]);
+    await del("notifications", "user_id = ?", [targetId]);
+    await del("bookmarks", "user_id = ?", [targetId]);
+    await del("collections", "user_id = ?", [targetId]);
+    await del("auth_registration_sessions", "email = ?", [String(target.email)]);
+    await del("users", "id = ? AND role = 'member'", [targetId]);
+    await connection.commit();
+    return { deletedRows, files: files.filter((f, i, a) => a.findIndex((x) => x.root === f.root && x.name === f.name) === i) };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+/** Best-effort cleanup after the DB commit; a failed unlink is safe to retry. */
+export async function removeDeletedMemberFiles(files: MemberDeletionResult["files"]): Promise<void> {
+  await Promise.all(files.map(async ({ root, name }) => {
+    try { await unlink(path.join(root, name)); } catch (error: unknown) {
+      if ((error as { code?: string })?.code !== "ENOENT") console.warn("member-file-cleanup-failed", { root: path.basename(root), name });
+    }
+  }));
 }
