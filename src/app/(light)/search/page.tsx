@@ -55,11 +55,6 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold text-fg">{m.displayName}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                    {m.cyberIp && (
-                      <span className="rounded bg-card px-1.5 py-0.5 font-mono text-link">
-                        {m.cyberIp}
-                      </span>
-                    )}
                     <span className="truncate font-mono">ID: {m.id.slice(0, 8)}…</span>
                   </div>
                 </div>

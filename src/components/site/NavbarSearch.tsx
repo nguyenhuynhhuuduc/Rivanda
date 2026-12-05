@@ -290,7 +290,6 @@ export function NavbarSearch() {
                     <span className={styles.hitBody}>
                       <span className={styles.hitTitle}>{m.displayName}</span>
                       <span className={styles.hitMeta}>
-                        {m.cyberIp && <span className={styles.ipBadge}>{m.cyberIp}</span>}
                         <span className={styles.idChip}>ID: {m.id.slice(0, 8)}…</span>
                       </span>
                     </span>

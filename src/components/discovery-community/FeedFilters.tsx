@@ -320,7 +320,6 @@ export function FeedFilters({
                     <span className="min-w-0 flex-1">
                       <strong className={styles.quickMemberName}>{m.displayName}</strong>
                       <span className={styles.quickMemberMeta}>
-                        {m.cyberIp && <span className={styles.quickMemberIp}>{m.cyberIp}</span>}
                         <span className={styles.quickMemberId}>ID: {m.id}</span>
                       </span>
                     </span>
