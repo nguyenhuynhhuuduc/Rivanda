@@ -9,7 +9,7 @@ export async function SiteFooter() {
   const [s, language] = await Promise.all([getHomeSettings(), getLanguage()]);
   const col = "space-y-2.5 text-sm text-muted";
   return (
-    <footer className="mt-24 border-t border-line">
+    <footer className="site-footer mt-24 border-t border-line">
       <div className="mx-auto grid max-w-6xl gap-10 px-6 py-14 sm:grid-cols-2 lg:grid-cols-4">
         <div className="lg:col-span-2">
           <Link href="/" aria-label={`${s.siteName} — ${t(language, "nav.home")}`} className="inline-block"><SiteLogo name={s.siteName} className="w-[84px]" /></Link>

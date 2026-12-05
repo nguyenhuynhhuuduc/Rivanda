@@ -75,6 +75,17 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Stranger Chat owns the viewport below the navbar; keep the shared footer out
+   of that one workspace so the document itself never becomes a second scroll
+   container. Other routes keep the normal footer and document scrolling. */
+html:has([data-stranger-chat-page]),
+body:has([data-stranger-chat-page]) { overflow: hidden; }
+body:has([data-stranger-chat-page]) .site-footer { display: none; }
+.stranger-chat-scroll { scrollbar-color: color-mix(in srgb, var(--color-link) 55%, transparent) transparent; scrollbar-width: thin; }
+.stranger-chat-scroll::-webkit-scrollbar { width: 7px; }
+.stranger-chat-scroll::-webkit-scrollbar-track { background: transparent; }
+.stranger-chat-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--color-link) 55%, transparent); border-radius: 999px; }
+
 body {
   font-family: var(--font-sans);
   font-size: 1rem;

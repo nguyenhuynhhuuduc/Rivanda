@@ -6,6 +6,7 @@ import { getPresenceStatus } from "@/lib/discovery-community/presence";
 import { markChatNotificationRead } from "@/lib/notifications";
 import { displayName, isDuplicateError } from "@/lib/users";
 import { hasActiveStream, type ChatAttachmentDTO, type ChatMessageDTO } from "./realtime";
+import { assertInteractionAllowed, canMessage, communityPrivacySchemaReady, reserveChatRate } from "@/lib/community-privacy";
 
 export const MAX_MESSAGE_BODY = 4000;
 export const CLIENT_MSG_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -113,6 +114,9 @@ export async function getOrCreateDirectConversation(
       "Chỉ có thể bắt đầu trò chuyện khi hai tài khoản đã follow nhau hai chiều.",
       403,
     );
+  }
+  if (!(await canMessage(viewer, peer))) {
+    throw new ChatError("Tài khoản này không nhận tin nhắn theo cài đặt riêng tư.", 403);
   }
 
   const key = directKeyFor(viewer, peer);
@@ -338,6 +342,8 @@ export async function listConversationMessages(
   if (!isMember) {
     throw new ChatError("Bạn không có quyền truy cập cuộc trò chuyện này.", 403);
   }
+  const { peerId } = await getConversationPeerId(viewer, convId);
+  if (peerId) await assertInteractionAllowed(viewer, peerId);
 
   const limit = Math.max(10, Math.min(50, Math.trunc(Number(options?.limit) || 30)));
   let beforeTime: string | null = null;
@@ -399,6 +405,16 @@ export async function sendDirectMessage(
   const { isMember, peerId } = await getConversationPeerId(viewer, convId);
   if (!isMember || !peerId) {
     throw new ChatError("Bạn không có quyền gửi tin nhắn vào cuộc trò chuyện này.", 403);
+  }
+
+  await assertInteractionAllowed(viewer, peerId);
+  if (!(await canMessage(viewer, peerId))) {
+    throw new ChatError("Tin nhắn bị chặn bởi cài đặt riêng tư.", 403);
+  }
+  if (await communityPrivacySchemaReady()) {
+    if (!(await reserveChatRate(viewer, "message_send", 30, 60))) {
+      throw new ChatError("Bạn gửi tin nhắn quá nhanh. Hãy thử lại sau.", 429);
+    }
   }
 
   // Kiểm tra quan hệ follow hai chiều ở backend trước khi cho phép gửi
@@ -523,6 +539,7 @@ export async function markConversationDelivered(
   if (!isMember || !peerId) {
     throw new ChatError("Bạn không có quyền truy cập cuộc trò chuyện này.", 403);
   }
+  await assertInteractionAllowed(viewer, peerId);
 
   const [pending] = await pool.query<RowDataPacket[]>(
     `SELECT id FROM messages
@@ -550,6 +567,7 @@ export async function markConversationRead(
   if (!isMember || !peerId) {
     throw new ChatError("Bạn không có quyền truy cập cuộc trò chuyện này.", 403);
   }
+  await assertInteractionAllowed(viewer, peerId);
 
   const conn = await pool.getConnection();
   let lastReadMessageId: string | null = null;
@@ -628,4 +646,35 @@ export async function getAttachmentForMember(
     storedFile: String(rows[0].stored_file),
     mimeType: String(rows[0].mime_type),
   };
+}
+
+export async function retractOwnMessage(viewerId: string, messageId: string): Promise<boolean> {
+  const viewer = idOf(viewerId);
+  const id = idOf(messageId);
+  const [result] = await pool.query<ResultSetHeader>(
+    "UPDATE messages SET deleted_at = CURRENT_TIMESTAMP(6) WHERE id = ? AND sender_id = ? AND deleted_at IS NULL",
+    [id, viewer],
+  );
+  return result.affectedRows > 0;
+}
+
+export async function reportMessage(viewerId: string, messageId: string, reason: string): Promise<boolean> {
+  const viewer = idOf(viewerId);
+  const id = idOf(messageId);
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT m.id, cm.user_id AS member_id
+       FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id
+      WHERE m.id = ? AND cm.user_id = ? LIMIT 1`,
+    [id, viewer],
+  );
+  if (!rows.length) throw new ChatError("Bạn không có quyền báo cáo tin nhắn này.", 403);
+  const [existing] = await pool.query<RowDataPacket[]>(
+    "SELECT 1 FROM community_message_reports WHERE message_id = ? AND reporter_id = ? LIMIT 1", [id, viewer],
+  );
+  if (existing.length) return false;
+  await pool.query(
+    "INSERT INTO community_message_reports (id,message_id,reporter_id,reason) VALUES (?,?,?,?)",
+    [randomUUID(), id, viewer, reason.slice(0, 120)],
+  );
+  return true;
 }

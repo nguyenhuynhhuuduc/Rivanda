@@ -3,6 +3,7 @@ import { pool } from "../db";
 import { displayName } from "../users";
 import { hasActiveStream, publishToUsers } from "../chat/realtime";
 import { idOf } from "./model";
+import { communityPrivacySchemaReady } from "@/lib/community-privacy";
 
 export const ONLINE_TTL_MS = 75_000; // Hết hạn sau 75 giây không có heartbeat (heartbeat 30s)
 const PRUNE_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -74,6 +75,9 @@ export function getPresenceStatus(
 
 export async function listMutualFriendIds(userId: string): Promise<string[]> {
   const viewer = idOf(userId);
+  const privacyReady = await communityPrivacySchemaReady();
+  const privacyJoin = privacyReady ? "LEFT JOIN community_privacy_settings ps ON ps.user_id = u.id" : "";
+  const privacyWhere = privacyReady ? "AND COALESCE(ps.show_online, 1) = 1 AND NOT EXISTS (SELECT 1 FROM community_blocks b WHERE b.blocker_id = ? AND b.blocked_id = u.id) AND NOT EXISTS (SELECT 1 FROM community_blocks b WHERE b.blocker_id = u.id AND b.blocked_id = ?)" : "";
   const [rows] = await pool.query<RowDataPacket[]>(
     `SELECT u.id
        FROM follows f1
@@ -83,10 +87,12 @@ export async function listMutualFriendIds(userId: string): Promise<string[]> {
        JOIN users u
          ON u.id = f1.followed_id
         AND u.is_active = 1
+       ${privacyJoin}
       WHERE f1.follower_id = ?
         AND u.id <> ?
+        ${privacyWhere}
       LIMIT 200`,
-    [viewer, viewer],
+    privacyReady ? [viewer, viewer, viewer, viewer] : [viewer, viewer],
   );
   return rows.map((r) => String(r.id));
 }
@@ -143,6 +149,9 @@ export async function listMutualFollowPresence(
   now = Date.now(),
 ): Promise<MutualPresenceList> {
   const viewer = idOf(viewerId);
+  const privacyReady = await communityPrivacySchemaReady();
+  const privacyJoin = privacyReady ? "LEFT JOIN community_privacy_settings ps ON ps.user_id = u.id" : "";
+  const privacyWhere = privacyReady ? "AND COALESCE(ps.show_online, 1) = 1 AND NOT EXISTS (SELECT 1 FROM community_blocks b WHERE b.blocker_id = ? AND b.blocked_id = u.id) AND NOT EXISTS (SELECT 1 FROM community_blocks b WHERE b.blocker_id = u.id AND b.blocked_id = ?)" : "";
   const [rows] = await pool.query<MutualRow[]>(
     `SELECT u.id, u.first_name, u.last_name, u.avatar_url
        FROM follows f1
@@ -152,11 +161,13 @@ export async function listMutualFollowPresence(
        JOIN users u
          ON u.id = f1.followed_id
         AND u.is_active = 1
+       ${privacyJoin}
       WHERE f1.follower_id = ?
         AND u.id <> ?
+        ${privacyWhere}
       ORDER BY u.last_name ASC, u.first_name ASC
       LIMIT 100`,
-    [viewer, viewer],
+    privacyReady ? [viewer, viewer, viewer, viewer] : [viewer, viewer],
   );
 
   const enriched = rows.map((r) => {

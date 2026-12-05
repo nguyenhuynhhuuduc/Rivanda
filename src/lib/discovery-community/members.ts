@@ -1,10 +1,9 @@
-import { cache } from "react";
 import type { RowDataPacket } from "mysql2";
 import { pool } from "../db";
 import { COVER_FILE, profileCoverReady } from "../profile";
 import { displayName, type Role } from "../users";
-import { CYBER_IP_BASE, ipNumberToString, isVirtualIp } from "../cyber-ip-address";
 import { UUID } from "./model";
+import { communityPrivacySchemaReady } from "@/lib/community-privacy";
 
 export const MEMBER_SEARCH_MAX_QUERY = 80;
 export const MEMBER_SEARCH_DEFAULT_LIMIT = 8;
@@ -17,7 +16,6 @@ export type PublicMemberHit = {
   coverUrl: string | null;
   bio: string | null;
   role: Role;
-  cyberIp: string | null;
   followersCount: number;
   profileUrl: string;
 };
@@ -74,27 +72,9 @@ export function stripVietnameseDiacritics(input: string): string {
     .toLowerCase();
 }
 
-export function virtualIpToNumber(value: string): number | null {
-  const trimmed = value.trim();
-  if (!isVirtualIp(trimmed)) return null;
-  const parts = trimmed.split(".").map(Number);
-  return CYBER_IP_BASE + parts[2] * 256 + parts[3];
-}
-
 function escapeLike(input: string): string {
   return input.replace(/[%_\\]/g, (ch) => `\\${ch}`);
 }
-
-const cyberIpTableReady = cache(async (): Promise<boolean> => {
-  try {
-    const [rows] = await pool.query<RowDataPacket[]>(
-      "SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cyber_virtual_ips' LIMIT 1"
-    );
-    return rows.length > 0;
-  } catch {
-    return false;
-  }
-});
 
 type MemberRow = RowDataPacket & {
   id: string;
@@ -104,7 +84,6 @@ type MemberRow = RowDataPacket & {
   bio: string | null;
   role: Role;
   profile_cover_file?: string | null;
-  ip_number?: number | null;
   followers_count: number;
 };
 
@@ -112,10 +91,9 @@ const FULL_NAME_LF = "TRIM(CONCAT_WS(' ', NULLIF(u.last_name, ''), NULLIF(u.firs
 const FULL_NAME_FL = "TRIM(CONCAT_WS(' ', NULLIF(u.first_name, ''), NULLIF(u.last_name, '')))";
 const NORM_LF = `REPLACE(REPLACE(LOWER(${FULL_NAME_LF}), 'đ', 'd'), 'Đ', 'd')`;
 const NORM_FL = `REPLACE(REPLACE(LOWER(${FULL_NAME_FL}), 'đ', 'd'), 'Đ', 'd')`;
-const IP_TEXT_EXPR = `CONCAT('10.10.', FLOOR((v.ip_number - ${CYBER_IP_BASE}) / 256), '.', MOD(v.ip_number - ${CYBER_IP_BASE}, 256))`;
 
 /**
- * Tìm kiếm thành viên công khai từ bảng `users` (và `cyber_virtual_ips` nếu đã kích hoạt).
+ * Tìm kiếm thành viên công khai từ bảng `users`.
  * - Chỉ trả về dữ liệu công khai (tuyệt đối không truy vấn email/mật khẩu/phiên).
  * - Ưu tiên khớp chính xác ID-User / CyberLab IP ID, tiếp theo tiền tố ID/IP, rồi tên (có dấu & không dấu).
  */
@@ -123,6 +101,7 @@ export async function searchPublicMembers(input: {
   q?: string | null;
   page?: number | string;
   limit?: number | string;
+  viewerId?: string | null;
 }): Promise<MemberSearchResult> {
   const parsed = normalizeMemberQuery(input.q ?? "");
   const page = normalizeMemberPage(input.page);
@@ -137,10 +116,9 @@ export async function searchPublicMembers(input: {
     return { query: "", items: [], total: 0, page: 1, limit, hasMore: false };
   }
 
-  const [coverSupported, ipSupported] = await Promise.all([
-    profileCoverReady().catch(() => false),
-    cyberIpTableReady().catch(() => false),
-  ]);
+  const coverSupported = await profileCoverReady().catch(() => false);
+  const viewerId = input.viewerId ? input.viewerId : null;
+  const privacyReady = viewerId ? await communityPrivacySchemaReady() : false;
 
   const lowerQ = query.toLowerCase();
   const asciiQ = stripVietnameseDiacritics(query);
@@ -151,9 +129,6 @@ export async function searchPublicMembers(input: {
   const isUuid = UUID.test(query);
   const isIdFragment = /^[a-f0-9-]{4,36}$/i.test(query);
   const idPrefix = `${escapeLike(lowerQ)}%`;
-  const exactIpNum = ipSupported ? virtualIpToNumber(query) : null;
-  const isIpFragment = ipSupported && /^10(?:\.\d{0,3}){1,3}$/.test(query);
-  const ipPrefix = `${escapeLike(query)}%`;
 
   const whereParts = [
     "LOWER(u.id) = ?",
@@ -168,23 +143,15 @@ export async function searchPublicMembers(input: {
     whereParts.push("LOWER(u.id) LIKE ?");
     whereParams.push(idPrefix);
   }
-  if (exactIpNum !== null) {
-    whereParts.push("v.ip_number = ?");
-    whereParams.push(exactIpNum);
-  } else if (isIpFragment) {
-    whereParts.push(`(v.ip_number IS NOT NULL AND ${IP_TEXT_EXPR} LIKE ?)`);
-    whereParams.push(ipPrefix);
-  }
-
-  const ipJoin = ipSupported ? "LEFT JOIN cyber_virtual_ips v ON v.user_id = u.id" : "";
   const whereSql = `u.is_active = 1 AND (${whereParts.join(" OR ")})`;
+  const blockedSql = privacyReady ? " AND NOT EXISTS (SELECT 1 FROM community_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))" : "";
+  const blockedParams = privacyReady ? [viewerId, viewerId] : [];
   const coverCol = coverSupported ? ", u.profile_cover_file" : "";
-  const ipCol = ipSupported ? ", v.ip_number" : "";
   const offset = (page - 1) * limit;
 
   const [[countRow]] = await pool.query<RowDataPacket[]>(
-    `SELECT COUNT(*) AS total FROM users u ${ipJoin} WHERE ${whereSql}`,
-    whereParams
+    `SELECT COUNT(*) AS total FROM users u WHERE ${whereSql}${blockedSql}`,
+    [...whereParams, ...blockedParams]
   );
   const total = Number(countRow?.total ?? 0);
   if (total === 0) {
@@ -194,23 +161,13 @@ export async function searchPublicMembers(input: {
   const rankBranches: string[] = [];
   const rankParams: unknown[] = [];
 
-  if (exactIpNum !== null) {
-    rankBranches.push("WHEN LOWER(u.id) = ? OR v.ip_number = ? THEN 0");
-    rankParams.push(lowerQ, exactIpNum);
-  } else {
-    rankBranches.push("WHEN LOWER(u.id) = ? THEN 0");
-    rankParams.push(lowerQ);
-  }
+  rankBranches.push("WHEN LOWER(u.id) = ? THEN 0");
+  rankParams.push(lowerQ);
 
   if (isIdFragment) {
     rankBranches.push("WHEN LOWER(u.id) LIKE ? THEN 1");
     rankParams.push(idPrefix);
   }
-  if (isIpFragment && exactIpNum === null) {
-    rankBranches.push(`WHEN v.ip_number IS NOT NULL AND ${IP_TEXT_EXPR} LIKE ? THEN 1`);
-    rankParams.push(ipPrefix);
-  }
-
   rankBranches.push(`WHEN LOWER(${FULL_NAME_LF}) = ? OR ${NORM_LF} = ? THEN 2`);
   rankParams.push(lowerQ, asciiQ);
 
@@ -222,15 +179,14 @@ export async function searchPublicMembers(input: {
   const rankCase = `CASE ${rankBranches.join(" ")} ELSE 4 END`;
 
   const [rows] = await pool.query<MemberRow[]>(
-    `SELECT u.id, u.first_name, u.last_name, u.avatar_url, u.bio, u.role${coverCol}${ipCol},
+    `SELECT u.id, u.first_name, u.last_name, u.avatar_url, u.bio, u.role${coverCol},
             (SELECT COUNT(*) FROM follows f WHERE f.followed_id = u.id) AS followers_count,
             ${rankCase} AS match_rank
        FROM users u
-       ${ipJoin}
-      WHERE ${whereSql}
+      WHERE ${whereSql}${blockedSql}
       ORDER BY match_rank ASC, followers_count DESC, u.created_at DESC, u.id ASC
       LIMIT ? OFFSET ?`,
-    [...rankParams, ...whereParams, limit, offset]
+    [...rankParams, ...whereParams, ...blockedParams, limit, offset]
   );
 
   const items: PublicMemberHit[] = rows.map((r) => {
@@ -240,14 +196,6 @@ export async function searchPublicMembers(input: {
       COVER_FILE.test(r.profile_cover_file)
         ? r.profile_cover_file
         : null;
-    let cyberIp: string | null = null;
-    if (ipSupported && r.ip_number !== null && r.ip_number !== undefined) {
-      try {
-        cyberIp = ipNumberToString(Number(r.ip_number));
-      } catch {
-        cyberIp = null;
-      }
-    }
     return {
       id: r.id,
       displayName:
@@ -256,7 +204,6 @@ export async function searchPublicMembers(input: {
       coverUrl: coverFile ? `/api/profile/${r.id}/cover` : null,
       bio: r.bio ?? null,
       role: r.role,
-      cyberIp,
       followersCount: Number(r.followers_count ?? 0),
       profileUrl: `/profile/${r.id}`,
     };

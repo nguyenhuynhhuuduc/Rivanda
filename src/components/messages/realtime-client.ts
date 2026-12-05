@@ -38,6 +38,10 @@ class RealtimeHub {
 
   private ensureConnected() {
     if (typeof window === "undefined") return;
+    if (typeof EventSource === "undefined") {
+      this.setState("disconnected");
+      return;
+    }
     if (this.closeTimer !== null) {
       window.clearTimeout(this.closeTimer);
       this.closeTimer = null;

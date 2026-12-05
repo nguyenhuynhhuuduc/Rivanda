@@ -123,7 +123,7 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
   if (ready && tab === "users") {
     try {
       if ((q.q ?? "").trim()) {
-        memberResult = await searchPublicMembers({ q: q.q, page: q.page, limit: 8 });
+        memberResult = await searchPublicMembers({ q: q.q, page: q.page, limit: 8, viewerId: user?.id ?? null });
       }
     } catch (e) {
       memberError = e instanceof Error ? e.message : "Chưa thể tìm kiếm thành viên lúc này.";
@@ -252,6 +252,10 @@ export default async function DiscoveryPage({ searchParams }: { searchParams: Pr
                 >
                   <DiscoveryIcon name="edit" />
                   {t(language, "discovery.mine")}
+                </Link>
+                <Link href={user ? "/discovery/stranger-chat" : discoveryLoginHref("/discovery/stranger-chat")} className={styles.navLink}>
+                  <DiscoveryIcon name="spark" />
+                  Chat với người lạ
                 </Link>
               </nav>
             </div>

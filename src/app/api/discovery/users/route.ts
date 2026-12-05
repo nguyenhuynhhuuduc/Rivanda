@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import {
   normalizeMemberLimit,
   normalizeMemberPage,
@@ -31,7 +32,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const result = await searchPublicMembers({ q: parsed.value, page, limit });
+    const viewer = await getCurrentUser();
+    const result = await searchPublicMembers({ q: parsed.value, page, limit, viewerId: viewer?.id ?? null });
     return NextResponse.json(result, { status: 200, headers: HEADERS });
   } catch {
     return NextResponse.json(

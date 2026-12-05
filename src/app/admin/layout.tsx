@@ -26,6 +26,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       ...(can(r, "settings.manage") ? [{ href: "/admin/home", label: t(language, "admin.home") }] : []),
       ...(can(r, "moderation.review") ? [{ href: "/admin/moderation", label: t(language, "admin.moderation"), badge: pending }] : []),
       ...(can(r, "report.handle") ? [{ href: "/admin/reports", label: t(language, "admin.reports"), badge: reports }] : []),
+      ...(can(r, "report.handle") ? [{ href: "/admin/stranger-chat", label: "Stranger Chat" }] : []),
       ...(can(r, "comment.moderate") ? [{ href: "/admin/comments", label: t(language, "admin.comments") }] : []),
       ...(can(r, "content.manage")
         ? [

@@ -4,6 +4,7 @@ import { pool } from "./db";
 import { CommunityError, idOf } from "./discovery-community/model";
 import { decodeCursor, encodeCursor, feedScope, type Cursor } from "./discovery-community/cursor";
 import { enqueueDiscoveryNotice } from "./notifications";
+import { assertInteractionAllowed, communityPrivacySchemaReady, getCommunityPrivacy } from "./community-privacy";
 
 // ===== Bộ sưu tập =====
 export type Collection = { id: string; userId: string; name: string; isPublic: boolean; photoCount: number; coverFile: string | null };
@@ -68,6 +69,10 @@ export async function collectionIdsWithPhoto(userId: string, photoId: string): P
 export async function setFollow(followerId: string, followedId: string, desired: boolean): Promise<{following:boolean;changed:boolean;notificationHandled:boolean}> {
   followerId=idOf(followerId).toLowerCase(); followedId=idOf(followedId).toLowerCase();
   if (typeof desired !== "boolean" || followerId.toLowerCase() === followedId.toLowerCase()) throw new CommunityError("Không thể theo dõi chính mình hoặc yêu cầu không hợp lệ.");
+  await assertInteractionAllowed(followerId, followedId);
+  if (desired && !(await getCommunityPrivacy(followedId)).allowFollow) {
+    throw new CommunityError("Thành viên này không nhận người theo dõi mới.");
+  }
   const tx = await pool.getConnection();
   try {
     await tx.beginTransaction();
@@ -117,7 +122,9 @@ export async function followPage(userId:string, direction:"followers"|"following
   const [[now]]=await pool.query<RowDataPacket[]>("SELECT DATE_FORMAT(NOW(6),'%Y-%m-%d %H:%i:%s.%f') AS t");
   const base:Cursor=cursor??{v:1,order:"newest",scope,at:now.t,expires:Date.now()+30*60000};
   const member=direction==="followers"?"f.follower_id":"f.followed_id", owner=direction==="followers"?"f.followed_id":"f.follower_id";
-  const [rows]=await pool.query<RowDataPacket[]>(`SELECT u.id,u.first_name,u.last_name,u.avatar_url,DATE_FORMAT(f.created_at,'%Y-%m-%d %H:%i:%s.%f') AS time_key FROM follows f JOIN users u ON u.id=${member} AND u.is_active=1 JOIN users owner ON owner.id=${owner} AND owner.is_active=1 WHERE ${owner}=? AND f.created_at<=? ${cursor?"AND (f.created_at<? OR (f.created_at=? AND u.id<?))":""} ORDER BY f.created_at DESC,u.id DESC LIMIT 21`,[userId,base.at,...(cursor?[cursor.lastTime,cursor.lastTime,cursor.lastId]:[])]);
+  const privacyReady = viewerId ? await communityPrivacySchemaReady() : false;
+  const blockSql = privacyReady && viewerId ? " AND NOT EXISTS (SELECT 1 FROM community_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?))" : "";
+  const [rows]=await pool.query<RowDataPacket[]>(`SELECT u.id,u.first_name,u.last_name,u.avatar_url,DATE_FORMAT(f.created_at,'%Y-%m-%d %H:%i:%s.%f') AS time_key FROM follows f JOIN users u ON u.id=${member} AND u.is_active=1 JOIN users owner ON owner.id=${owner} AND owner.is_active=1 WHERE ${owner}=? AND f.created_at<=? ${blockSql} ${cursor?"AND (f.created_at<? OR (f.created_at=? AND u.id<?))":""} ORDER BY f.created_at DESC,u.id DESC LIMIT 21`,[userId,base.at,...(blockSql?[viewerId,viewerId]:[]),...(cursor?[cursor.lastTime,cursor.lastTime,cursor.lastId]:[])]);
   const page=rows.slice(0,20), ids=page.map(r=>r.id as string);
   const [followed, followedBy] = viewerId ? await Promise.all([followedMembers(viewerId, ids), followingMeMembers(viewerId, ids)]) : [new Set<string>(), new Set<string>()];
   const last=page.at(-1);

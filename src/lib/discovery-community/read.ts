@@ -5,6 +5,7 @@ import { followedMembers, followingMeMembers } from "../community";
 import { communityReady, requireCommunity } from "./schema";
 import { decodeCursor, encodeCursor, feedScope, type FeedOrder, type Cursor } from "./cursor";
 import { VISIBLE_COMMENTS } from "./interactions";
+import { communityPrivacySchemaReady } from "@/lib/community-privacy";
 export { communityReady } from "./schema";
 const PUBLIC = "p.status='published' AND p.visibility='public' AND p.deleted_at IS NULL";
 const COUNTS = `(SELECT COUNT(*) FROM community_likes l WHERE l.post_id=p.id) AS likes,
@@ -42,12 +43,16 @@ export async function publicCommunityPostCount(authorId:string):Promise<number|n
 }
 export async function getCommunityPost(id: string, viewer: Actor | null = null): Promise<Post | null> {
   idOf(id); if (!await communityReady()) return null;
-  const [rows]=await pool.query<RowDataPacket[]>(`${select(true)} WHERE p.id=? AND p.status<>'deleted' AND (${PUBLIC} OR p.author_id=? OR ?=1) LIMIT 1`,[viewer?.id??null,viewer?.id??null,id,viewer?.id??null,viewer?.role==="admin"?1:0]);
+  const privacyReady = viewer ? await communityPrivacySchemaReady() : false;
+  const blocked = privacyReady ? " AND NOT EXISTS (SELECT 1 FROM community_blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))" : "";
+  const [rows]=await pool.query<RowDataPacket[]>(`${select(true)} WHERE p.id=? AND p.status<>'deleted' AND (${PUBLIC} OR p.author_id=? OR ?=1)${blocked} LIMIT 1`,[viewer?.id??null,viewer?.id??null,id,viewer?.id??null,viewer?.role==="admin"?1:0,...(blocked?[viewer?.id,viewer?.id]:[])]);
   return (await hydrate(rows,viewer?.id))[0]??null;
 }
 export async function getMedia(id: string, viewer: Actor | null, thumb: boolean): Promise<string | null> {
   idOf(id); if (!await communityReady()) return null;
-  const [rows]=await pool.query<RowDataPacket[]>(`SELECT m.image_file,m.thumb_file FROM community_media m JOIN community_posts p ON p.id=m.post_id JOIN community_storage_files f ON f.file_name=COALESCE(IF(?=1,m.thumb_file,m.image_file),m.image_file) AND f.state='stored' WHERE m.id=? AND m.removed_at IS NULL AND p.status<>'deleted' AND p.purge_started_at IS NULL AND (${PUBLIC} OR p.author_id=? OR ?=1) LIMIT 1`,[thumb?1:0,id,viewer?.id??null,viewer?.role==="admin"?1:0]);
+  const privacyReady = viewer ? await communityPrivacySchemaReady() : false;
+  const blocked = privacyReady ? " AND NOT EXISTS (SELECT 1 FROM community_blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))" : "";
+  const [rows]=await pool.query<RowDataPacket[]>(`SELECT m.image_file,m.thumb_file FROM community_media m JOIN community_posts p ON p.id=m.post_id JOIN community_storage_files f ON f.file_name=COALESCE(IF(?=1,m.thumb_file,m.image_file),m.image_file) AND f.state='stored' WHERE m.id=? AND m.removed_at IS NULL AND p.status<>'deleted' AND p.purge_started_at IS NULL AND (${PUBLIC} OR p.author_id=? OR ?=1)${blocked} LIMIT 1`,[thumb?1:0,id,viewer?.id??null,viewer?.role==="admin"?1:0,...(blocked?[viewer?.id,viewer?.id]:[])]);
   return rows[0] ? (thumb ? rows[0].thumb_file || rows[0].image_file : rows[0].image_file) : null;
 }
 export type FeedFilter = { order?: FeedOrder; q?: string; topic?: string; authorId?: string; cursor?: string; viewer?: Actor | null };
@@ -63,6 +68,8 @@ export async function communityFeed(f: FeedFilter): Promise<{ posts: Post[]; nex
   const [[now]]=await pool.query<RowDataPacket[]>("SELECT DATE_FORMAT(NOW(6),'%Y-%m-%d %H:%i:%s.%f') AS t");
   const base: Cursor = cursor??{v:1,order,scope,at:now.t,expires:Date.now()+30*60000};
   const conditions=[PUBLIC,"p.published_at<=?"],args:unknown[]=[base.at];
+  const privacyReady = f.viewer ? await communityPrivacySchemaReady() : false;
+  if (privacyReady && f.viewer) { conditions.push("NOT EXISTS (SELECT 1 FROM community_blocks b WHERE (b.blocker_id=? AND b.blocked_id=p.author_id) OR (b.blocker_id=p.author_id AND b.blocked_id=?))"); args.push(f.viewer.id, f.viewer.id); }
   if(q){conditions.push("(p.title LIKE ? OR p.body LIKE ? OR EXISTS(SELECT 1 FROM community_post_tags pt JOIN tags g ON g.id=pt.tag_id WHERE pt.post_id=p.id AND g.name LIKE ?))");const l=`%${q.replace(/[%_\\]/g,c=>"\\"+c)}%`;args.push(l,l,l);}
   if(topic){conditions.push("t.slug=?");args.push(topic);} if(author){conditions.push("p.author_id=?");args.push(author);}
   const viewer=f.viewer?.id??null;

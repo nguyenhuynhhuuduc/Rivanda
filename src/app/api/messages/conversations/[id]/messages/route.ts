@@ -2,7 +2,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { CommunityError } from "@/lib/discovery-community/model";
 import { deleteChatImage, saveChatImage, type SavedChatImage } from "@/lib/chat/attachments";
 import { checkChatRateLimit, publishToUsers } from "@/lib/chat/realtime";
-import { ChatError, listConversationMessages, sendDirectMessage } from "@/lib/chat/store";
+import { ChatError, listConversationMessages, reportMessage, retractOwnMessage, sendDirectMessage } from "@/lib/chat/store";
 import { notifyChatMessage } from "@/lib/notifications";
 import { UploadError } from "@/lib/uploads";
 
@@ -77,11 +77,22 @@ export async function POST(
         savedImage = await saveChatImage(file);
       }
     } else {
-      let json: { body?: unknown; clientMsgId?: unknown };
+      let json: { body?: unknown; clientMsgId?: unknown; action?: unknown; messageId?: unknown; reason?: unknown };
       try {
         json = (await request.json()) as { body?: unknown; clientMsgId?: unknown };
       } catch {
         return Response.json({ error: "Dữ liệu tin nhắn không hợp lệ." }, { status: 400, headers });
+      }
+      if (json.action === "retract") {
+        const changed = await retractOwnMessage(user.id, String(json.messageId ?? ""));
+        if (!changed) return Response.json({ error: "Tin nhắn không thuộc về bạn hoặc đã được thu hồi." }, { status: 403, headers });
+        return Response.json({ ok: true, retracted: true }, { headers });
+      }
+      if (json.action === "report") {
+        const reason = String(json.reason ?? "Vi phạm").trim().slice(0, 120);
+        if (!reason) return Response.json({ error: "Cần nêu lý do báo cáo." }, { status: 400, headers });
+        const created = await reportMessage(user.id, String(json.messageId ?? ""), reason);
+        return Response.json({ ok: true, duplicate: !created }, { headers });
       }
       bodyText = String(json.body ?? "");
       const rawClientId = String(json.clientMsgId ?? "").trim();

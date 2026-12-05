@@ -76,6 +76,7 @@ undo_*
 !/sql/planned/006_blog_foundation.sql
 !/sql/planned/007_discovery_community.sql
 !/sql/planned/008_journeystory_maps.sql
+!/sql/planned/014_community_connections.sql
 !/sql/planned/009_discovery_notifications.sql
 !/sql/planned/010_discovery_profile.sql
 !/sql/planned/011_rivanda_chat.sql
