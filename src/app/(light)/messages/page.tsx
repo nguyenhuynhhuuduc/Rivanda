@@ -31,15 +31,17 @@ export default async function MessagesPage({
   const ready = await chatSchemaReady();
   if (!ready) {
     return (
-      <section className="mx-auto max-w-2xl px-6 py-16 text-center">
-        <h1 className="font-display text-3xl font-bold">Tin nhắn chưa sẵn sàng</h1>
-        <p className="mt-3 text-sm text-muted">
-          Hệ thống cơ sở dữ liệu nhắn tin chưa được kích hoạt trên môi trường này.
-        </p>
-        <Link href="/discovery" className="mt-6 inline-block text-sm text-link underline underline-offset-4">
-          Quay về Community →
-        </Link>
-      </section>
+      <div data-messages-page className="messages-page">
+        <section className="mx-auto max-w-2xl px-6 py-16 text-center">
+          <h1 className="font-display text-3xl font-bold">Tin nhắn chưa sẵn sàng</h1>
+          <p className="mt-3 text-sm text-muted">
+            Hệ thống cơ sở dữ liệu nhắn tin chưa được kích hoạt trên môi trường này.
+          </p>
+          <Link href="/discovery" className="mt-6 inline-block text-sm text-link underline underline-offset-4">
+            Quay về Community →
+          </Link>
+        </section>
+      </div>
     );
   }
 
@@ -89,16 +91,18 @@ export default async function MessagesPage({
   }
 
   return (
-    <MessagesWorkspace
-      currentUserId={user.id}
-      initialConversations={conversations}
-      initialMutualFriends={mutualPresence.users}
-      initialActiveId={activeId}
-      initialMessages={initialMessages}
-      initialNextBefore={initialNextBefore}
-      initialHasMore={initialHasMore}
-      initialOpenError={initialOpenError}
-      initialTab={sp.tab === "requests" ? "requests" : "chats"}
-    />
+    <div data-messages-page className="messages-page">
+      <MessagesWorkspace
+        currentUserId={user.id}
+        initialConversations={conversations}
+        initialMutualFriends={mutualPresence.users}
+        initialActiveId={activeId}
+        initialMessages={initialMessages}
+        initialNextBefore={initialNextBefore}
+        initialHasMore={initialHasMore}
+        initialOpenError={initialOpenError}
+        initialTab={sp.tab === "requests" ? "requests" : "chats"}
+      />
+    </div>
   );
 }

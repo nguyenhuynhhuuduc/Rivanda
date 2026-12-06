@@ -86,6 +86,29 @@ body:has([data-stranger-chat-page]) .site-footer { display: none; }
 .stranger-chat-scroll::-webkit-scrollbar-track { background: transparent; }
 .stranger-chat-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--color-link) 55%, transparent); border-radius: 999px; }
 
+/* Messenger owns the viewport below the navbar.  Constrain the shared main
+   region as well as the workspace so the document cannot create a second
+   scrollbar; the conversation list and message list remain the only scroll
+   containers inside MessagesWorkspace. */
+html:has([data-messages-page]),
+body:has([data-messages-page]) { overflow: hidden; }
+body:has([data-messages-page]) .site-footer { display: none; }
+body:has([data-messages-page]) #main-content {
+  height: calc(100dvh - 5.5rem);
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+body:has([data-messages-page]) .messages-page {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-width: 899px) {
+  body:has([data-messages-page]) #main-content { height: calc(100dvh - 4.5rem); }
+}
+
 body {
   font-family: var(--font-sans);
   font-size: 1rem;
