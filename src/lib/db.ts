@@ -18,6 +18,14 @@ function assertQaDatabaseTarget(): void {
 
 assertQaDatabaseTarget();
 
+const qaCloneDbPassword = process.env.APP_ENV === "full-qa" && process.env.FULL_QA_RUNTIME === "clone-3348" && process.env.DB_PASSWORD === "__AI_CLONE_DB_EMPTY__"
+  ? ""
+  : process.env.DB_PASSWORD ?? "";
+
+if (process.env.APP_ENV === "full-qa" && process.env.FULL_QA_RUNTIME === "clone-3348") {
+  console.info(`[qa-runtime] full-qa clone-3348 configured host=${process.env.DB_HOST ?? ""} port=${process.env.DB_PORT ?? ""} database=${process.env.DB_NAME ?? ""} user=${process.env.DB_USER ?? ""} password=${qaCloneDbPassword ? "configured" : "empty"} build=${process.env.FULL_QA_BUILD_VARIANT ?? ""} aiKey=${process.env.GEMINI_API_KEY ? "configured" : "missing"}`);
+}
+
 // Giữ một pool duy nhất, kể cả khi Next.js tải lại module ở chế độ dev.
 const globalForDb = globalThis as unknown as { pool?: mysql.Pool };
 
@@ -27,7 +35,7 @@ export const pool =
     host: process.env.DB_HOST ?? "127.0.0.1",
     port: Number(process.env.DB_PORT ?? 3306),
     user: process.env.DB_USER ?? "root",
-    password: process.env.DB_PASSWORD ?? "",
+    password: qaCloneDbPassword,
     database: process.env.DB_NAME ?? "personal_site",
     waitForConnections: true,
     connectionLimit: 10,

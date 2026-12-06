@@ -68,8 +68,10 @@ if ($parts.Count -ne 4 -or $parts[0] -ne $QaDatabase -or $parts[1] -ne [string]$
   throw 'AI_CLONE_SERVER_IDENTITY_REJECTED'
 }
 
-$schema = Invoke-QaMysql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE(); SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE(); SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('community_privacy_settings','stranger_chat_sessions','stranger_chat_messages','ai_assistant_settings','ai_usage_buckets','ai_feedback'); SELECT COUNT(*) FROM schema_migrations WHERE filename IN ('014_community_connections.sql','015_ai_assistant.sql');"
-if ([int]$schema[0] -ne 70 -or [int]$schema[1] -ne 98 -or [int]$schema[2] -ne 6 -or [int]$schema[3] -ne 2) { throw 'AI_CLONE_SCHEMA_NOT_READY' }
+$schema = Invoke-QaMysql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE(); SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE(); SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('community_privacy_settings','stranger_chat_sessions','stranger_chat_messages','ai_assistant_settings','ai_usage_buckets','ai_feedback'); SELECT COUNT(*) FROM schema_migrations WHERE filename IN ('014_community_connections.sql','015_ai_assistant.sql','016_messenger_enhancements.sql');"
+# This clone already includes Community 014, AI 015 and Messenger 016. Keep the
+# counts explicit so a wrong database or a partially restored schema fails closed.
+if ([int]$schema[0] -ne 79 -or [int]$schema[1] -ne 108 -or [int]$schema[2] -ne 6 -or [int]$schema[3] -ne 3) { throw 'AI_CLONE_SCHEMA_NOT_READY' }
 
 if (-not (Test-Path -LiteralPath $uploadDir -PathType Container)) { New-Item -ItemType Directory -Path $uploadDir | Out-Null }
 $secure = Read-Host 'Gemini API key (SecureString)' -AsSecureString
@@ -90,6 +92,7 @@ $env:AI_MODEL = $verifiedModel
 
 $env:APP_ENV = 'full-qa'
 $env:FULL_QA_BUILD_VARIANT = 'clone-3348'
+$env:FULL_QA_RUNTIME = 'clone-3348'
 $env:FULL_QA_EXPECTED_PORT = [string]$qaPort
 $env:FULL_QA_EXPECTED_DATABASE = $QaDatabase
 $env:FULL_QA_EXPECTED_DATADIR = $expectedDataDir
@@ -98,7 +101,9 @@ $env:DB_HOST = $qaHost
 $env:DB_PORT = [string]$qaPort
 $env:DB_NAME = $QaDatabase
 $env:DB_USER = 'root'
-$env:DB_PASSWORD = ''
+# Next may treat an empty inherited variable as unset and reload DB_PASSWORD
+# from .env.local. Use a non-secret QA sentinel and normalize it in db.ts.
+$env:DB_PASSWORD = '__AI_CLONE_DB_EMPTY__'
 $env:UPLOAD_DIR = $uploadDir
 $env:AUTH_PERSISTENCE = 'mysql'
 $env:AUTH_SESSION_REGISTRY = 'mysql'
@@ -115,8 +120,15 @@ $env:AUTH_RATE_LIMIT_HMAC_SECRET = New-QaSecret
 $env:AUTH_OTP_KEY_VERSION = '1'
 $env:AUTH_RATE_LIMIT_HMAC_KEY_VERSION = '1'
 
+# Verify the exact environment that will be inherited by the Next.js child.
+# This catches a launcher/session mismatch before a server can fall back to
+# values from .env.local. Values are status-only; no secret is inspected.
+$runtimeProbe = & node -e "const p=process.env; const ok=p.APP_ENV==='full-qa' && p.FULL_QA_RUNTIME==='clone-3348' && p.DB_HOST==='127.0.0.1' && p.DB_PORT==='3348' && /^full_qa_theliems_restore_[0-9]{8}$/.test(p.DB_NAME||'') && p.FULL_QA_BUILD_VARIANT==='clone-3348' && p.AI_ENABLED==='true' && p.AI_PROVIDER==='gemini' && !!p.GEMINI_API_KEY; process.stdout.write(ok?'PASS':'FAIL')"
+if ($LASTEXITCODE -ne 0 -or ([string]$runtimeProbe).Trim() -ne 'PASS') { throw 'AI_CLONE_LAUNCH_ENV_REJECTED' }
+
 Write-Output "AI_CLONE_QA_PREFLIGHT=PASS DB_PORT=$qaPort DATABASE=$QaDatabase APP_URL=$env:APP_URL BUILD=$expectedBuild"
 Write-Output 'GEMINI_API_KEY=HIDDEN'
+Write-Output 'AI_CLONE_RUNTIME_ENV=full-qa/clone-3348 DB_TARGET=127.0.0.1:3348 KEY=CONFIGURED'
 $nextCli = Join-Path $appRoot 'node_modules\next\dist\bin\next'
 if (-not (Test-Path -LiteralPath $nextCli -PathType Leaf)) { throw 'NEXT_CLI_NOT_FOUND' }
 Push-Location $appRoot

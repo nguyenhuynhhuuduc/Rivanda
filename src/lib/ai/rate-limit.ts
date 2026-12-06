@@ -14,6 +14,8 @@ const buckets = new Map<string, Bucket>();
 const systemBuckets = new Map<string, Bucket>();
 let persistentReady: boolean | null = null;
 let persistentFailure = false;
+let persistentRetryAt = 0;
+const PERSISTENT_RETRY_MS = 5_000;
 const ATTEMPT_MULTIPLIER = 2;
 
 function finiteLimit(value: number | null): number | null {
@@ -22,11 +24,22 @@ function finiteLimit(value: number | null): number | null {
 
 async function hasPersistentTable(): Promise<boolean> {
   if (persistentReady !== null) return persistentReady;
+  if (persistentFailure && Date.now() < persistentRetryAt) return false;
   try {
     const [rows] = await pool.query<RowDataPacket[]>("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ai_usage_buckets' AND COLUMN_NAME='success_count' LIMIT 1");
     persistentReady = rows.length > 0;
-  } catch { persistentReady = false; persistentFailure = true; }
-  return persistentReady;
+    persistentFailure = false;
+    persistentRetryAt = 0;
+  } catch (error) {
+    // A transient startup/database error must not poison the process forever,
+    // but quota remains fail-closed until a later health check succeeds.
+    persistentReady = null;
+    persistentFailure = true;
+    persistentRetryAt = Date.now() + PERSISTENT_RETRY_MS;
+    const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "UNKNOWN";
+    console.warn(`[ai-quota] persistent_check_failed code=${code} retryMs=${PERSISTENT_RETRY_MS}`);
+  }
+  return persistentReady === true;
 }
 
 function roleOf(value: AiRole | boolean): AiRole { return typeof value === "boolean" ? (value ? "member" : "guest") : value; }

@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       : [];
   });
   try {
-    const context = await retrievePublicKnowledge(message.trim());
+    const context = await retrievePublicKnowledge(message.trim(), user ? { id: user.id, role: user.role } : null);
     const completion = await completeWithProvider(buildPrompt(message.trim(), context, language, history), config);
     const usageRemaining = await recordAiSuccess(subjectKey, role, limits);
     return NextResponse.json({ answer: completion.text, sources: aiSourcesForClient(context.sources), remaining: usageRemaining, provider: completion.provider });
