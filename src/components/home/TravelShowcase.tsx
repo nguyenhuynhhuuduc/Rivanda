@@ -51,14 +51,26 @@ export function TravelShowcase({ language, journeys, settings: s, ctaHref, ctaLa
   const canvas = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null), buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const start = useRef<{ x: number; y: number } | null>(null), swiped = useRef(false);
+  const queuedIndex = useRef<number | null>(null), changeFrame = useRef<number | null>(null);
   const count = journeys.length, active = wrapIndex(position, count), trip = journeys[active];
   const heroTitle = splitShowcaseTitle(trip?.title || s.heroTitle);
   const choose = (index: number, hint?: 1 | -1) => {
     const next = wrapIndex(index, count);
-    if (next === active) return;
+    if (next === active && queuedIndex.current === null) return;
     setDir(hint ?? (index < active ? -1 : 1));
-    setActive(next);
+    queuedIndex.current = next;
+    if (changeFrame.current === null) {
+      changeFrame.current = requestAnimationFrame(() => {
+        const queued = queuedIndex.current;
+        queuedIndex.current = null;
+        changeFrame.current = null;
+        if (queued !== null) setActive(queued);
+      });
+    }
   };
+  useEffect(() => () => {
+    if (changeFrame.current !== null) cancelAnimationFrame(changeFrame.current);
+  }, []);
   useEffect(() => {
     const errors: Record<string, boolean> = {};
     canvas.current?.querySelectorAll<HTMLImageElement>("img[data-showcase-file]").forEach(image => {
@@ -66,6 +78,18 @@ export function TravelShowcase({ language, journeys, settings: s, ctaHref, ctaLa
     });
     if (Object.keys(errors).length) setFailed(current => ({ ...current, ...errors }));
   }, [journeys, s.heroImage]);
+  useEffect(() => {
+    if (!count) return;
+    const indexes = new Set([active, wrapIndex(active - 1, count), wrapIndex(active + 1, count)]);
+    indexes.forEach(index => {
+      const file = homeBackgroundFile(journeys[index]?.coverFile, s.heroImage, failed);
+      if (!file) return;
+      const image = new Image();
+      image.decoding = "async";
+      image.src = `/uploads/${file}`;
+      void image.decode().catch(() => undefined);
+    });
+  }, [active, count, failed, journeys, s.heroImage]);
   useEffect(() => {
     const rail = track.current, button = buttons.current[active];
     if (rail && button) rail.scrollTo({ left: Math.max(0, button.offsetLeft - (rail.clientWidth - button.offsetWidth) / 2), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
@@ -87,8 +111,9 @@ export function TravelShowcase({ language, journeys, settings: s, ctaHref, ctaLa
     <div className={styles.backgrounds} aria-hidden="true">
       {journeys.map((j, index) => {
         const file = homeBackgroundFile(j.coverFile, s.heroImage, failed);
+        const nearActive = index === active || index === wrapIndex(active - 1, count) || index === wrapIndex(active + 1, count);
         return <div key={j.id} className={`${styles.background} ${index === active ? styles.visible : ""}`} style={{ background: HOME_DEFAULT_BACKGROUND }} data-background-journey={j.id}>
-          {file && <img key={file} data-showcase-file={file} src={`/uploads/${file}`} alt="" fetchPriority={index === 0 ? "high" : "low"} onError={() => setFailed(v => ({ ...v, [file]: true }))} />}
+          {file && <img key={file} data-showcase-file={file} src={`/uploads/${file}`} alt="" loading={nearActive ? "eager" : "lazy"} decoding="async" fetchPriority={index === active ? "high" : "low"} onError={() => setFailed(v => ({ ...v, [file]: true }))} />}
         </div>;
       })}
       {!count && <div className={`${styles.background} ${styles.visible}`} style={{ background: HOME_DEFAULT_BACKGROUND }}>
@@ -121,7 +146,7 @@ export function TravelShowcase({ language, journeys, settings: s, ctaHref, ctaLa
           {journeys.map((j, i) => {
             const cardTitle = splitShowcaseTitle(j.title);
             return <button key={j.id} ref={el => { buttons.current[i] = el; }} type="button" data-journey-card={j.id} aria-pressed={active === i} aria-label={tr(language, `Chọn hành trình ${j.title}`, `Choose journey ${j.title}`)} className={`${styles.card} ${active === i ? styles.active : ""}`} onClick={event => { if (swiped.current && event.detail > 0) { swiped.current = false; return; } swiped.current = false; choose(i); }}>
-              {j.coverFile && !failed[j.coverFile] ? <img data-showcase-file={j.coverFile} src={`/uploads/${j.coverFile}`} alt="" loading="lazy" draggable={false} onError={() => setFailed(v => ({ ...v, [j.coverFile!]: true }))} /> : <span className={styles.fallback} aria-hidden="true">↗</span>}
+              {j.coverFile && !failed[j.coverFile] ? <img data-showcase-file={j.coverFile} src={`/uploads/${j.coverFile}`} alt="" loading={i === active ? "eager" : "lazy"} decoding="async" draggable={false} onError={() => setFailed(v => ({ ...v, [j.coverFile!]: true }))} /> : <span className={styles.fallback} aria-hidden="true">↗</span>}
               <span className={styles.cardLabel}>
                 <span>{String(i + 1).padStart(2, "0")}</span>
                 <strong className={`${styles.cardTitle} ${styles[`card_${cardTitle.density}`]}`}>
