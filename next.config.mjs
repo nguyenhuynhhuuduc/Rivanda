@@ -5,7 +5,7 @@ const nextConfig = {
     process.env.APP_ENV === "qa"
       ? ".next-qa"
       : process.env.APP_ENV === "full-qa"
-        ? ".next-full-qa"
+        ? (process.env.FULL_QA_BUILD_VARIANT === "clone-3348" ? ".next-full-qa-clone-3348" : ".next-full-qa")
         : ".next",
   // sharp (tạo ảnh thu nhỏ) và nodemailer là thư viện chạy phía server, không đóng gói vào bundle
   serverExternalPackages: ["sharp", "nodemailer"],

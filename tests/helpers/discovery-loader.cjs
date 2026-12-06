@@ -12,6 +12,8 @@ function discoveryLoader(db, mocks = {}, globals = {}) {
     const code = ts.transpileModule(fs.readFileSync(absolute, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
     function localRequire(id) {
       if (Object.hasOwn(mocks, id)) return mocks[id];
+      if (id === '@/lib/i18n-server') return { getLanguage: async () => 'vi' };
+      if (id === '@/lib/i18n-client') return { useLanguage: () => 'vi' };
       if (id === 'next/navigation') return {
         useRouter: () => ({ refresh() {}, push() {}, replace() {} }),
         usePathname: () => '/',

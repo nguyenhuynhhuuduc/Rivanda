@@ -37,7 +37,9 @@
     ".next-qa/types/**/*.ts",
     ".next-qa/dev/types/**/*.ts",
     ".next-full-qa/types/**/*.ts",
-    ".next-full-qa/dev/types/**/*.ts"
+    ".next-full-qa/dev/types/**/*.ts",
+    ".next-full-qa-clone-3348/types/**/*.ts",
+    ".next-full-qa-clone-3348/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

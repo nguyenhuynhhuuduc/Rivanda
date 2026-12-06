@@ -7,9 +7,11 @@ function assertQaDatabaseTarget(): void {
   const port = Number(process.env.DB_PORT ?? 3306);
   const database = process.env.DB_NAME ?? "";
   const isFullQa = process.env.APP_ENV === "full-qa";
-  const expectedPort = isFullQa ? 3338 : 3328;
+  const expectedPort = isFullQa ? Number(process.env.FULL_QA_EXPECTED_PORT ?? 3338) : 3328;
+  const expectedDatabase = isFullQa ? process.env.FULL_QA_EXPECTED_DATABASE : undefined;
   const databasePattern = isFullQa ? /^full_qa_theliems_[a-z0-9_-]+$/i : /^auth_qa_[a-z0-9_-]+$/i;
-  if (!["127.0.0.1", "localhost", "::1"].includes(host) || port !== expectedPort || !databasePattern.test(database)) {
+  const databaseOk = isFullQa && expectedDatabase ? database === expectedDatabase : databasePattern.test(database);
+  if (!["127.0.0.1", "localhost", "::1"].includes(host) || port !== expectedPort || !databaseOk) {
     throw new Error("QA_DATABASE_TARGET_REJECTED");
   }
 }
@@ -41,7 +43,7 @@ export async function verifyQaDatabaseIdentity(): Promise<void> {
     "SELECT @@port AS port, DATABASE() AS database",
   );
   const row = rows[0];
-  const expectedPort = process.env.APP_ENV === "full-qa" ? 3338 : 3328;
+  const expectedPort = process.env.APP_ENV === "full-qa" ? Number(process.env.FULL_QA_EXPECTED_PORT ?? 3338) : 3328;
   if (!row || Number(row.port) !== expectedPort || row.database !== (process.env.DB_NAME ?? "")) {
     throw new Error("QA_DATABASE_IDENTITY_REJECTED");
   }

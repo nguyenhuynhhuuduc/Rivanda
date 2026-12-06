@@ -14,6 +14,8 @@ function mockedRequire(id, mocks) {
   if (id === './session-registry' || id === '@/lib/session-registry') return { sessionRegistryEnabled: () => false, newSessionId: () => 'A'.repeat(43), createSessionRecord: async () => {}, validateSessionRecord: async () => true, revokeSession: async () => false, revokeAllSessionsOnConnection: async () => 0 };
   if (id === './auth-persistence' || id === '@/lib/auth-persistence') return { authPersistenceEnabled: () => false, reservePersistentRateLimit: async () => ({ ok: true }), isPersistentLoginBlocked: async () => false, recordPersistentLoginFailure: async () => ({ blocked: false }), clearPersistentLoginFailures: async () => {} };
   if (id === '@/lib/client-ip') return { resolveClientIp: () => 'unknown' };
+  if (id === '@/lib/i18n-server') return { getLanguage: async () => 'vi' };
+  if (id === './i18n' || id === '@/lib/i18n') return { getLanguage: async () => 'vi', tr: (_l, vi) => vi, t: (_l, key) => key };
   return require(id);
 }
 function load(file, mocks = {}, env = {}, globals = {}) {

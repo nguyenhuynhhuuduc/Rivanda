@@ -43,6 +43,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           ]
         : []),
       ...(can(r, "users.manage") ? [{ href: "/admin/users", label: t(language, "admin.users") }] : []),
+      ...(can(r, "settings.manage") ? [{ href: "/admin/ai", label: "TheLiems AI" }] : []),
       ...(can(r, "logs.view") ? [{ href: "/admin/logs", label: t(language, "admin.logs") }] : []),
     ];
   }
