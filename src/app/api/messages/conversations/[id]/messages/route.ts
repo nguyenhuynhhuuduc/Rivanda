@@ -59,12 +59,14 @@ export async function POST(
     const contentType = request.headers.get("content-type") ?? "";
     let bodyText = "";
     let clientMsgId: string | null = null;
+    let replyToMessageId: string | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       const fd = await request.formData();
       bodyText = String(fd.get("body") ?? "");
       const rawClientId = String(fd.get("clientMsgId") ?? "").trim();
       clientMsgId = rawClientId || null;
+      replyToMessageId = String(fd.get("replyToMessageId") ?? "").trim() || null;
       const file = fd.get("image");
       if (file instanceof File && file.size > 0) {
         const upRate = checkChatRateLimit(user.id, "upload", 10, 60_000);
@@ -77,7 +79,7 @@ export async function POST(
         savedImage = await saveChatImage(file);
       }
     } else {
-      let json: { body?: unknown; clientMsgId?: unknown; action?: unknown; messageId?: unknown; reason?: unknown };
+      let json: { body?: unknown; clientMsgId?: unknown; action?: unknown; messageId?: unknown; reason?: unknown; replyToMessageId?: unknown };
       try {
         json = (await request.json()) as { body?: unknown; clientMsgId?: unknown };
       } catch {
@@ -97,11 +99,13 @@ export async function POST(
       bodyText = String(json.body ?? "");
       const rawClientId = String(json.clientMsgId ?? "").trim();
       clientMsgId = rawClientId || null;
+      replyToMessageId = String(json.replyToMessageId ?? "").trim() || null;
     }
 
     const result = await sendDirectMessage(user.id, id, {
       body: bodyText,
       clientMsgId,
+      replyToMessageId,
       attachment: savedImage,
     });
 

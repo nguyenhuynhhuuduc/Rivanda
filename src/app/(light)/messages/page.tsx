@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export default async function MessagesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ c?: string; to?: string }>;
+  searchParams: Promise<{ c?: string; to?: string; tab?: string }>;
 }) {
   const user = await requireUser("/messages");
   const sp = await searchParams;
@@ -98,6 +98,7 @@ export default async function MessagesPage({
       initialNextBefore={initialNextBefore}
       initialHasMore={initialHasMore}
       initialOpenError={initialOpenError}
+      initialTab={sp.tab === "requests" ? "requests" : "chats"}
     />
   );
 }

@@ -17,6 +17,13 @@ export type ChatMessageDTO = {
   deliveredAt: string | null;
   readAt: string | null;
   createdAt: string;
+  replyTo?: {
+    id: string;
+    senderId: string;
+    senderName: string;
+    body: string | null;
+    deleted: boolean;
+  } | null;
 };
 
 export type ChatRealtimeEvent =

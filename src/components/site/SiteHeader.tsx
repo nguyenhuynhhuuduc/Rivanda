@@ -1,7 +1,7 @@
 import { NotificationBell } from "@/components/discovery-community/NotificationBell";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
-import { totalUnreadMessages } from "@/lib/chat/store";
+import { listUserConversations } from "@/lib/chat/store";
 import { unreadCount } from "@/lib/notifications";
 import { getHomeSettings } from "@/lib/settings";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -29,9 +29,10 @@ const link = "whitespace-nowrap text-sm text-muted transition hover:text-fg";
 
 export async function SiteHeader() {
   const [s, user, language] = await Promise.all([getHomeSettings(), getCurrentUser(), getLanguage()]);
-  const [unread, unreadMessages] = user
-    ? await Promise.all([unreadCount(user.id), totalUnreadMessages(user.id)])
-    : [0, 0];
+  const [unread, conversations] = user
+    ? await Promise.all([unreadCount(user.id), listUserConversations(user.id).catch(() => [])])
+    : [0, []];
+  const unreadConversations = conversations.filter((conversation) => conversation.unreadCount > 0).length;
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur-xl">
@@ -48,7 +49,7 @@ export async function SiteHeader() {
         <ThemeToggle />
         <LanguageSwitcher language={language} />
         {user&&<PresenceHeartbeat userId={user.id}/>}
-        {user&&<MessageNavIcon key={`msg-${user.id}`} userId={user.id} initialUnread={unreadMessages}/>}
+        {user&&<MessageNavIcon key={`msg-${user.id}`} userId={user.id} initialUnread={unreadConversations} initialConversations={conversations}/>}
         {user&&<NotificationBell key={user.id} userId={user.id} unread={unread}/>}
         <NavbarSearch />
         <div className="hidden shrink-0 items-center gap-4 xl:flex">
@@ -77,7 +78,7 @@ export async function SiteHeader() {
             {user ? (
               <>
                 <UserAvatarMenu user={user} language={language} />
-                <Link href="/messages" className="block rounded-md px-3 py-2.5 text-sm hover:bg-card">{t(language, "nav.messages")}{unreadMessages ? ` (${unreadMessages})` : ""}</Link>
+                <Link href="/messages" className="block rounded-md px-3 py-2.5 text-sm hover:bg-card">{t(language, "nav.messages")}{unreadConversations ? ` (${unreadConversations})` : ""}</Link>
                 <Link href="/account/notifications" className="block rounded-md px-3 py-2.5 text-sm hover:bg-card">{t(language, "nav.notifications")}{unread ? ` (${unread})` : ""}</Link>
               </>
             ) : (

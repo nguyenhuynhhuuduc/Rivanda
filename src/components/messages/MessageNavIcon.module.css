@@ -1,0 +1,33 @@
+.root { position: relative; width: 2.75rem; height: 2.75rem; flex-shrink: 0; }
+.trigger { position: relative; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); transition: background-color .16s ease, border-color .16s ease, color .16s ease; }
+.trigger:hover { background: var(--card); color: var(--fg); }
+.triggerOpen { border-color: color-mix(in srgb, var(--color-gold) 72%, var(--line)); background: color-mix(in srgb, var(--color-gold) 12%, var(--surface)); color: var(--fg); }
+.trigger:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+.badge { position: absolute; top: -.25rem; right: -.25rem; display: grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 .28rem; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: .625rem; font-weight: 700; line-height: 1; box-shadow: 0 2px 6px rgb(5 14 28 / .25); }
+.panel { position: absolute; top: calc(100% + .65rem); right: 0; z-index: 50; display: flex; flex-direction: column; width: min(390px, calc(100vw - 1.5rem)); max-height: min(74vh, 520px); overflow: hidden; border: 1px solid color-mix(in srgb, var(--color-gold) 28%, var(--line)); border-radius: 1rem; background: var(--surface); color: var(--fg); box-shadow: 0 20px 52px rgb(5 14 28 / .32); }
+.panelHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; padding: 1rem 1rem .7rem; border-bottom: 1px solid var(--line); }
+.title { margin: 0; font-size: 1rem; font-weight: 700; }
+.subtitle { margin: .2rem 0 0; color: var(--muted); font-size: .72rem; }
+.soundButton { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .5rem; color: var(--muted); }
+.soundButton:hover { background: var(--card); color: var(--fg); }
+.searchWrap { position: relative; display: block; margin: .7rem .85rem .45rem; }
+.searchIcon { position: absolute; left: .7rem; top: 50%; transform: translateY(-53%); color: var(--muted); pointer-events: none; }
+.searchInput { width: 100%; border: 1px solid var(--line); border-radius: .65rem; background: var(--bg); color: var(--fg); padding: .55rem .7rem .55rem 1.9rem; font-size: .78rem; outline: none; }
+.searchInput:focus { border-color: var(--color-gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-gold) 18%, transparent); }
+.list { min-height: 0; overflow-y: auto; padding: .25rem .5rem .5rem; }
+.conversation { width: 100%; display: flex; align-items: center; gap: .7rem; padding: .65rem .55rem; border-radius: .7rem; text-align: left; color: inherit; }
+.conversation:hover { background: var(--card); }
+.conversationUnread { background: color-mix(in srgb, var(--color-gold) 7%, transparent); }
+.avatarWrap { position: relative; flex-shrink: 0; }
+.presenceDot { position: absolute; right: -.05rem; bottom: .05rem; width: .66rem; height: .66rem; border: 2px solid var(--surface); border-radius: 999px; background: #64748b; }
+.presenceOnline { background: #22c55e; }
+.conversationBody { min-width: 0; flex: 1; }
+.conversationTop, .conversationBottom { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.conversationTop strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; }
+.conversationTop time { flex-shrink: 0; color: var(--muted); font-size: .67rem; }
+.preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .74rem; }
+.conversationUnread .preview { color: var(--fg); font-weight: 550; }
+.unreadPill { flex-shrink: 0; display: grid; place-items: center; min-width: 1.15rem; height: 1.15rem; padding: 0 .25rem; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: .62rem; font-weight: 700; }
+.state { margin: 0; padding: 1.3rem .9rem; text-align: center; color: var(--muted); font-size: .77rem; }
+.footer { display: flex; align-items: center; justify-content: center; gap: .35rem; border-top: 1px solid var(--line); padding: .75rem; color: var(--link); font-size: .78rem; font-weight: 600; }
+.footer:hover { background: var(--card); }

@@ -9,7 +9,10 @@ import { safeNext } from "./url";
 type Queryable=Pick<PoolConnection,"query">;
 export type Notification = { id:string; type:string; message:string; link:string|null; isRead:boolean; createdAt:Date; actorName?:string|null; actorAvatar?:string|null };
 export type DiscoveryNotice={kind:"follow"|"like"|"comment"|"reply";actorId:string;recipientId:string;postId?:string;commentId?:string};
-const LEGACY="LEFT(n.type,10)<>'discovery_'";
+// Tin nhắn có một luồng hiển thị riêng trong Messenger. Giữ chúng trong
+// bảng notifications để tương thích dữ liệu cũ, nhưng không đưa vào chuông
+// (kể cả unread count); unread của Messenger lấy từ conversation_members.
+const LEGACY="n.type<>'message' AND LEFT(n.type,10)<>'discovery_'";
 const PUBLIC="p.status='published' AND p.visibility='public' AND p.deleted_at IS NULL AND p.moderation_hold=0 AND p.purge_started_at IS NULL AND p.published_at<=NOW(6)";
 const JOINS=`LEFT JOIN users a ON a.id=n.actor_id
  LEFT JOIN community_posts p ON p.id=n.community_post_id

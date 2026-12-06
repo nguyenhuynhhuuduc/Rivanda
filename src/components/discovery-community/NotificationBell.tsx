@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/kit";
-import { subscribeChatEvents } from "@/components/messages/realtime-client";
 import { readNotificationAction } from "@/app/(light)/account/notifications/actions";
 import styles from "./NotificationBell.module.css";
 import { useLanguage } from "@/lib/i18n-client";
@@ -147,37 +146,10 @@ export function NotificationBell({ unread, userId }: { unread: number; userId?: 
     setOpen(false);
   }, [pathname]);
 
-  // Đồng bộ badge thông báo ngay lập tức khi có tin nhắn mới hoặc đã đọc tin nhắn qua kênh realtime
+  // Tin nhắn có badge/dropdown riêng ở Messenger; chuông không đăng ký SSE
+  // message để tránh hiển thị hoặc đồng bộ nhầm sự kiện tin nhắn.
   useEffect(() => {
     if (!userId) return;
-    let stopped = false;
-    const syncBell = async () => {
-      try {
-        const res = await fetch("/api/discovery/notifications/unread", {
-          cache: "no-store",
-          credentials: "same-origin",
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as { unread?: unknown };
-        if (!stopped && Number.isSafeInteger(data.unread) && (data.unread as number) >= 0) {
-          setCount(data.unread as number);
-        }
-      } catch {
-        // Bỏ qua lỗi mạng tạm thời
-      }
-    };
-    const unsub = subscribeChatEvents((event) => {
-      if (
-        (event.type === "message:new" && event.message.senderId !== userId) ||
-        (event.type === "message:read" && event.byUserId === userId)
-      ) {
-        void syncBell();
-      }
-    });
-    return () => {
-      stopped = true;
-      unsub();
-    };
   }, [userId]);
 
   // Polling số lượng chưa đọc định kỳ (giữ nguyên cơ chế hiện tại)

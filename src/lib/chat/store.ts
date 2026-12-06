@@ -6,7 +6,7 @@ import { getPresenceStatus } from "@/lib/discovery-community/presence";
 import { markChatNotificationRead } from "@/lib/notifications";
 import { displayName, isDuplicateError } from "@/lib/users";
 import { hasActiveStream, type ChatAttachmentDTO, type ChatMessageDTO } from "./realtime";
-import { assertInteractionAllowed, canMessage, communityPrivacySchemaReady, reserveChatRate } from "@/lib/community-privacy";
+import { assertInteractionAllowed, canMessage, communityPrivacySchemaReady, getCommunityPrivacy, reserveChatRate } from "@/lib/community-privacy";
 
 export const MAX_MESSAGE_BODY = 4000;
 export const CLIENT_MSG_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -55,6 +55,14 @@ export async function chatSchemaReady(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function messengerEnhancementsReady(): Promise<boolean> {
+  try {
+    const [tables] = await pool.query<RowDataPacket[]>(`SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('conversation_hidden','message_requests')`);
+    const [columns] = await pool.query<RowDataPacket[]>(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='messages' AND COLUMN_NAME='reply_to_message_id'`);
+    return tables.length === 2 && columns.length === 1;
+  } catch { return false; }
 }
 
 export function directKeyFor(a: string, b: string): string {
@@ -109,13 +117,16 @@ export async function getOrCreateDirectConversation(
   }
 
   const mutual = await isMutualFollow(viewer, peer);
-  if (!mutual) {
+  const [accepted] = (await messengerEnhancementsReady())
+    ? await pool.query<RowDataPacket[]>(`SELECT id FROM message_requests WHERE status='accepted' AND ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)) LIMIT 1`, [viewer, peer, peer, viewer])
+    : [[] as RowDataPacket[]];
+  if (!mutual && accepted.length === 0) {
     throw new ChatError(
       "Chỉ có thể bắt đầu trò chuyện khi hai tài khoản đã follow nhau hai chiều.",
       403,
     );
   }
-  if (!(await canMessage(viewer, peer))) {
+  if (!(await canMessage(viewer, peer)) && accepted.length === 0) {
     throw new ChatError("Tài khoản này không nhận tin nhắn theo cài đặt riêng tư.", 403);
   }
 
@@ -208,7 +219,7 @@ function mapConversationRow(r: ConvRow): ConversationSummary {
   };
 }
 
-const CONV_SELECT = `
+const CONV_SELECT_BASE = `
   SELECT c.id,
          me.unread_count,
          c.updated_at,
@@ -233,11 +244,26 @@ const CONV_SELECT = `
     LEFT JOIN messages lm ON lm.id = c.last_message_id AND lm.deleted_at IS NULL
 `;
 
+function conversationSelect(includeHidden: boolean): string {
+  let query = includeHidden ? CONV_SELECT_BASE.replace("    LEFT JOIN messages", "    LEFT JOIN conversation_hidden hidden ON hidden.conversation_id = c.id AND hidden.user_id = me.user_id\n    LEFT JOIN messages") : CONV_SELECT_BASE;
+  // An accepted message request grants both participants a normal conversation,
+  // even when they do not follow each other yet. Keep the legacy query valid on
+  // pre-016 databases by adding this clause only after the enhancement schema is ready.
+  if (includeHidden) {
+    query = query.replace(
+      "AND u.is_active = 1\n          THEN 1 ELSE 0 END) AS is_mutual",
+      "AND u.is_active = 1\n                OR EXISTS (SELECT 1 FROM message_requests mr WHERE mr.status='accepted' AND ((mr.sender_id=me.user_id AND mr.recipient_id=u.id) OR (mr.sender_id=u.id AND mr.recipient_id=me.user_id)))\n          THEN 1 ELSE 0 END) AS is_mutual",
+    );
+  }
+  return query;
+}
+
 export async function listUserConversations(viewerId: string): Promise<ConversationSummary[]> {
   const viewer = idOf(viewerId);
+  const enhanced = await messengerEnhancementsReady();
   const [rows] = await pool.query<ConvRow[]>(
-    `${CONV_SELECT}
-      WHERE me.user_id = ?
+    `${conversationSelect(enhanced)}
+      WHERE me.user_id = ? ${enhanced ? "AND hidden.user_id IS NULL" : ""}
       ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC
       LIMIT 100`,
     [viewer],
@@ -251,9 +277,10 @@ export async function getConversationSummaryForUser(
 ): Promise<ConversationSummary | null> {
   const viewer = idOf(viewerId);
   const convId = idOf(conversationId);
+  const enhanced = await messengerEnhancementsReady();
   const [rows] = await pool.query<ConvRow[]>(
-    `${CONV_SELECT}
-      WHERE me.user_id = ? AND c.id = ?
+    `${conversationSelect(enhanced)}
+      WHERE me.user_id = ? AND c.id = ? ${enhanced ? "AND hidden.user_id IS NULL" : ""}
       LIMIT 1`,
     [viewer, convId],
   );
@@ -283,6 +310,7 @@ type MsgRow = RowDataPacket & {
   read_at: Date | null;
   created_at: Date;
   time_key: string;
+  reply_to_message_id?: string | null;
 };
 
 type AttachRow = RowDataPacket & {
@@ -318,6 +346,24 @@ async function hydrateMessages(rows: MsgRow[]): Promise<ChatMessageDTO[]> {
     byMsg.set(a.message_id, list);
   }
 
+  const replyIds = rows.map((r) => r.reply_to_message_id).filter((id): id is string => Boolean(id));
+  const replyMap = new Map<string, { senderId: string; senderName: string; body: string | null; deleted: boolean }>();
+  if (replyIds.length) {
+    const [replyRows] = await pool.query<RowDataPacket[]>(
+      `SELECT rm.id, rm.sender_id, rm.body, rm.deleted_at, u.first_name, u.last_name
+         FROM messages rm JOIN users u ON u.id = rm.sender_id WHERE rm.id IN (?)`,
+      [replyIds],
+    );
+    for (const reply of replyRows) {
+      replyMap.set(String(reply.id), {
+        senderId: String(reply.sender_id),
+        senderName: displayName({ firstName: reply.first_name, lastName: reply.last_name }) || "Thành viên",
+        body: reply.deleted_at ? null : String(reply.body ?? ""),
+        deleted: Boolean(reply.deleted_at),
+      });
+    }
+  }
+
   return rows.map((r) => ({
     id: r.id,
     conversationId: r.conversation_id,
@@ -328,6 +374,7 @@ async function hydrateMessages(rows: MsgRow[]): Promise<ChatMessageDTO[]> {
     deliveredAt: r.delivered_at ? new Date(r.delivered_at).toISOString() : null,
     readAt: r.read_at ? new Date(r.read_at).toISOString() : null,
     createdAt: new Date(r.created_at).toISOString(),
+    replyTo: r.reply_to_message_id ? { id: r.reply_to_message_id, ...(replyMap.get(r.reply_to_message_id) ?? { senderId: '', senderName: 'Thành viên', body: null, deleted: true }) } : null,
   }));
 }
 
@@ -360,8 +407,9 @@ export async function listConversationMessages(
     }
   }
 
+  const enhanced = await messengerEnhancementsReady();
   const [rows] = await pool.query<MsgRow[]>(
-    `SELECT id, conversation_id, sender_id, client_msg_id, body, delivered_at, read_at, created_at,
+    `SELECT id, conversation_id, sender_id, client_msg_id, body ${enhanced ? ", reply_to_message_id" : ""}, delivered_at, read_at, created_at,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s.%f') AS time_key
        FROM messages
       WHERE conversation_id = ?
@@ -398,27 +446,31 @@ export async function sendDirectMessage(
       width: number | null;
       height: number | null;
     } | null;
+    replyToMessageId?: string | null;
   },
 ): Promise<{ message: ChatMessageDTO; peerId: string; deduplicated: boolean }> {
   const viewer = idOf(viewerId);
   const convId = idOf(conversationId);
+  const enhanced = await messengerEnhancementsReady();
   const { isMember, peerId } = await getConversationPeerId(viewer, convId);
   if (!isMember || !peerId) {
     throw new ChatError("Bạn không có quyền gửi tin nhắn vào cuộc trò chuyện này.", 403);
   }
 
   await assertInteractionAllowed(viewer, peerId);
-  if (!(await canMessage(viewer, peerId))) {
-    throw new ChatError("Tin nhắn bị chặn bởi cài đặt riêng tư.", 403);
-  }
+  const [acceptedRequest] = enhanced
+    ? await pool.query<RowDataPacket[]>(`SELECT id FROM message_requests WHERE status='accepted' AND ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)) LIMIT 1`, [viewer, peerId, peerId, viewer])
+    : [[] as RowDataPacket[]];
+  if (!(await canMessage(viewer, peerId)) && acceptedRequest.length === 0) throw new ChatError("Tin nhắn bị chặn bởi cài đặt riêng tư.", 403);
   if (await communityPrivacySchemaReady()) {
     if (!(await reserveChatRate(viewer, "message_send", 30, 60))) {
       throw new ChatError("Bạn gửi tin nhắn quá nhanh. Hãy thử lại sau.", 429);
     }
   }
 
-  // Kiểm tra quan hệ follow hai chiều ở backend trước khi cho phép gửi
-  if (!(await isMutualFollow(viewer, peerId))) {
+  // Tin nhắn trực tiếp cần mutual follow hoặc một message request đã được chấp nhận.
+  const mutual = await isMutualFollow(viewer, peerId);
+  if (!mutual && acceptedRequest.length === 0) {
     throw new ChatError(
       "Chỉ có thể gửi tin nhắn khi hai tài khoản đang follow nhau hai chiều.",
       403,
@@ -444,9 +496,15 @@ export async function sendDirectMessage(
   try {
     await conn.beginTransaction();
 
+    const replyId = enhanced && input.replyToMessageId && /^[a-f0-9-]{36}$/i.test(input.replyToMessageId) ? input.replyToMessageId : null;
+    if (replyId) {
+      const [replyRows] = await conn.query<RowDataPacket[]>(`SELECT id FROM messages WHERE id=? AND conversation_id=? LIMIT 1`, [replyId, convId]);
+      if (!replyRows.length) throw new ChatError("Tin nhắn được trích dẫn không thuộc cuộc trò chuyện này.", 400);
+    }
+
     if (clientMsgId) {
       const [dup] = await conn.query<MsgRow[]>(
-        `SELECT id, conversation_id, sender_id, client_msg_id, body, delivered_at, read_at, created_at,
+        `SELECT id, conversation_id, sender_id, client_msg_id, body ${enhanced ? ", reply_to_message_id" : ""}, delivered_at, read_at, created_at,
                 DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s.%f') AS time_key
            FROM messages
           WHERE conversation_id = ? AND sender_id = ? AND client_msg_id = ?
@@ -461,9 +519,9 @@ export async function sendDirectMessage(
     }
 
     await conn.query(
-      `INSERT INTO messages (id, conversation_id, sender_id, client_msg_id, body, delivered_at)
-       VALUES (?, ?, ?, ?, ?, ${peerOnlineStream ? "NOW(6)" : "NULL"})`,
-      [msgId, convId, viewer, clientMsgId, cleanBody],
+      `INSERT INTO messages (id, conversation_id, sender_id, client_msg_id, body ${enhanced ? ", reply_to_message_id" : ""}, delivered_at)
+       VALUES (?, ?, ?, ?, ? ${enhanced ? ", ?" : ""}, ${peerOnlineStream ? "NOW(6)" : "NULL"})`,
+      enhanced ? [msgId, convId, viewer, clientMsgId, cleanBody, replyId] : [msgId, convId, viewer, clientMsgId, cleanBody],
     );
 
     if (input.attachment && attachId) {
@@ -489,6 +547,10 @@ export async function sendDirectMessage(
       [msgId, convId],
     );
 
+    if (await messengerEnhancementsReady()) {
+      await conn.query(`DELETE FROM conversation_hidden WHERE conversation_id=? AND user_id IN (?,?)`, [convId, viewer, peerId]);
+    }
+
     await conn.query(
       `UPDATE conversation_members
           SET unread_count = unread_count + 1
@@ -501,7 +563,7 @@ export async function sendDirectMessage(
     await conn.rollback();
     if (clientMsgId && isDuplicateError(err)) {
       const [dup] = await pool.query<MsgRow[]>(
-        `SELECT id, conversation_id, sender_id, client_msg_id, body, delivered_at, read_at, created_at,
+        `SELECT id, conversation_id, sender_id, client_msg_id, body ${enhanced ? ", reply_to_message_id" : ""}, delivered_at, read_at, created_at,
                 DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s.%f') AS time_key
            FROM messages
           WHERE conversation_id = ? AND sender_id = ? AND client_msg_id = ?
@@ -519,7 +581,7 @@ export async function sendDirectMessage(
   }
 
   const [rows] = await pool.query<MsgRow[]>(
-    `SELECT id, conversation_id, sender_id, client_msg_id, body, delivered_at, read_at, created_at,
+    `SELECT id, conversation_id, sender_id, client_msg_id, body ${enhanced ? ", reply_to_message_id" : ""}, delivered_at, read_at, created_at,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s.%f') AS time_key
        FROM messages
       WHERE id = ? LIMIT 1`,
@@ -677,4 +739,78 @@ export async function reportMessage(viewerId: string, messageId: string, reason:
     [randomUUID(), id, viewer, reason.slice(0, 120)],
   );
   return true;
+}
+
+export type MessageRequestSummary = {
+  id: string;
+  sender: { id: string; displayName: string; avatarUrl: string | null; profileUrl: string };
+  createdAt: string;
+  status: "pending" | "accepted" | "declined" | "blocked";
+};
+
+function mapRequest(row: RowDataPacket): MessageRequestSummary {
+  return {
+    id: String(row.id),
+    sender: {
+      id: String(row.sender_id),
+      displayName: displayName({ firstName: row.first_name, lastName: row.last_name }) || "Thành viên",
+      avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
+      profileUrl: `/profile/${row.sender_id}`,
+    },
+    createdAt: new Date(row.created_at).toISOString(),
+    status: row.status,
+  };
+}
+
+export async function listMessageRequests(viewerId: string): Promise<MessageRequestSummary[]> {
+  const viewer = idOf(viewerId);
+  const [rows] = await pool.query<RowDataPacket[]>(`SELECT r.id,r.sender_id,r.status,r.created_at,u.first_name,u.last_name,u.avatar_url FROM message_requests r JOIN users u ON u.id=r.sender_id WHERE r.recipient_id=? AND r.status='pending' AND u.is_active=1 ORDER BY r.created_at DESC LIMIT 50`, [viewer]);
+  return rows.map(mapRequest);
+}
+
+export async function sendMessageRequest(senderId: string, recipientId: string): Promise<MessageRequestSummary> {
+  const sender = idOf(senderId), recipient = idOf(recipientId);
+  if (sender.toLowerCase() === recipient.toLowerCase()) throw new ChatError("Không thể gửi yêu cầu cho chính mình.", 400);
+  await assertInteractionAllowed(sender, recipient);
+  if (await isMutualFollow(sender, recipient)) throw new ChatError("Hai bạn đã có thể nhắn tin trực tiếp.", 409);
+  if ((await getCommunityPrivacy(recipient)).allowMessages === "nobody") throw new ChatError("Tài khoản này không nhận yêu cầu tin nhắn.", 403);
+  if ((await communityPrivacySchemaReady()) && !(await reserveChatRate(sender, "message_request", 10, 3600))) throw new ChatError("Bạn gửi quá nhiều yêu cầu. Hãy thử lại sau.", 429);
+  const id = randomUUID();
+  try {
+    await pool.query(`INSERT INTO message_requests (id,sender_id,recipient_id,status) VALUES (?,?,?,'pending') ON DUPLICATE KEY UPDATE status=IF(status IN ('declined','blocked'), 'pending', status), updated_at=NOW(6), responded_at=NULL`, [id, sender, recipient]);
+  } catch (e) { if (!isDuplicateError(e)) throw e; }
+  const [rows] = await pool.query<RowDataPacket[]>(`SELECT r.id,r.sender_id,r.status,r.created_at,u.first_name,u.last_name,u.avatar_url FROM message_requests r JOIN users u ON u.id=r.sender_id WHERE r.sender_id=? AND r.recipient_id=? LIMIT 1`, [sender, recipient]);
+  if (!rows[0]) throw new ChatError("Không thể tạo yêu cầu tin nhắn.", 503);
+  return mapRequest(rows[0]);
+}
+
+export async function respondMessageRequest(viewerId: string, requestId: string, action: "accept" | "decline" | "block"): Promise<{ conversationId?: string }> {
+  const viewer = idOf(viewerId), id = idOf(requestId);
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [rows] = await conn.query<RowDataPacket[]>(`SELECT * FROM message_requests WHERE id=? AND recipient_id=? AND status='pending' FOR UPDATE`, [id, viewer]);
+    if (!rows[0]) throw new ChatError("Yêu cầu không còn khả dụng.", 404);
+    const sender = String(rows[0].sender_id);
+    if (action !== "accept") {
+      await conn.query(`UPDATE message_requests SET status=?, responded_at=NOW(6) WHERE id=?`, [action === "block" ? "blocked" : "declined", id]);
+      await conn.commit();
+      return {};
+    }
+    const key = directKeyFor(viewer, sender);
+    const [existing] = await conn.query<RowDataPacket[]>(`SELECT id FROM conversations WHERE direct_key=? LIMIT 1 FOR UPDATE`, [key]);
+    const conversationId = existing[0]?.id ? String(existing[0].id) : randomUUID();
+    if (!existing[0]) await conn.query(`INSERT INTO conversations (id,type,direct_key) VALUES (?,'direct',?)`, [conversationId, key]);
+    await conn.query(`INSERT IGNORE INTO conversation_members (conversation_id,user_id) VALUES (?,?),(?,?)`, [conversationId, viewer, conversationId, sender]);
+    await conn.query(`UPDATE message_requests SET status='accepted', conversation_id=?, responded_at=NOW(6) WHERE id=?`, [conversationId, id]);
+    await conn.commit();
+    return { conversationId };
+  } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+}
+
+export async function hideConversationForUser(viewerId: string, conversationId: string): Promise<void> {
+  const viewer = idOf(viewerId), conv = idOf(conversationId);
+  const { isMember } = await getConversationPeerId(viewer, conv);
+  if (!isMember) throw new ChatError("Bạn không có quyền với cuộc trò chuyện này.", 403);
+  await pool.query(`INSERT INTO conversation_hidden (conversation_id,user_id) VALUES (?,?) ON DUPLICATE KEY UPDATE hidden_at=NOW(6)`, [conv, viewer]);
 }

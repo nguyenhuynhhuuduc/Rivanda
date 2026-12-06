@@ -21,6 +21,8 @@ type LocalMessage = ChatMessageDTO & {
   retryFile?: File | null;
 };
 
+type MessageRequest = { id: string; sender: { id: string; displayName: string; avatarUrl: string | null }; createdAt: string };
+
 const EMOJIS = [
   "😀", "😄", "😊", "🥰", "😍", "🤩", "😎", "🤔",
   "😂", "🥹", "😅", "🙏", "👍", "👏", "🔥", "✨",
@@ -81,6 +83,7 @@ export function MessagesWorkspace({
   initialNextBefore,
   initialHasMore,
   initialOpenError,
+  initialTab = "chats",
 }: {
   currentUserId: string;
   initialConversations: ConversationSummary[];
@@ -90,6 +93,7 @@ export function MessagesWorkspace({
   initialNextBefore: string | null;
   initialHasMore: boolean;
   initialOpenError?: string;
+  initialTab?: "chats" | "requests";
 }) {
   const [conversations, setConversations] = useState<ConversationSummary[]>(initialConversations);
   const [mutualFriends, setMutualFriends] = useState<MutualPresenceUser[]>(initialMutualFriends);
@@ -111,6 +115,10 @@ export function MessagesWorkspace({
   const [composerError, setComposerError] = useState(initialOpenError ?? "");
   const [startingPeerId, setStartingPeerId] = useState<string | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [replyTarget, setReplyTarget] = useState<LocalMessage | null>(null);
+  const [requests, setRequests] = useState<MessageRequest[]>([]);
+  const [sidebarTab, setSidebarTab] = useState<"chats" | "requests">(initialTab);
+  const messageRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   // Trạng thái đang nhập theo từng conversationId
   const [typingByConv, setTypingByConv] = useState<Record<string, string>>({});
@@ -133,6 +141,15 @@ export function MessagesWorkspace({
     () => conversations.find((c) => c.id === activeId) ?? null,
     [conversations, activeId],
   );
+
+  useEffect(() => {
+    let alive = true;
+    void fetch("/api/messages/requests", { cache: "no-store", credentials: "same-origin" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((d: { requests?: MessageRequest[] } | null) => { if (alive && d?.requests) setRequests(d.requests); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
 
   const currentDraft = activeId ? (drafts[activeId] ?? "") : "";
 
@@ -596,14 +613,33 @@ export function MessagesWorkspace({
     setSelectedPreviewUrl(URL.createObjectURL(file));
   }
 
+  function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const file = Array.from(e.clipboardData.files).find((item) => item.type.startsWith("image/"));
+    if (!file) return;
+    e.preventDefault();
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setComposerError("Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setComposerError("Ảnh đính kèm tối đa 5MB.");
+      return;
+    }
+    setComposerError("");
+    if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+    setSelectedFile(file);
+    setSelectedPreviewUrl(URL.createObjectURL(file));
+  }
+
   async function dispatchMessage(opts: {
     convId: string;
     body: string;
     file: File | null;
     clientMsgId: string;
     existingOptimisticId?: string;
+    replyToMessageId?: string | null;
   }) {
-    const { convId, body, file, clientMsgId, existingOptimisticId } = opts;
+    const { convId, body, file, clientMsgId, existingOptimisticId, replyToMessageId } = opts;
     const tempId = existingOptimisticId ?? `temp-${clientMsgId}`;
     const previewUrl = file ? URL.createObjectURL(file) : null;
 
@@ -623,6 +659,7 @@ export function MessagesWorkspace({
       failed: false,
       localPreviewUrl: previewUrl,
       retryFile: file,
+      replyTo: replyToMessageId ? { id: replyToMessageId, senderId: "", senderName: "", body: null, deleted: true } : null,
     };
 
     setMessages((prev) => {
@@ -643,6 +680,7 @@ export function MessagesWorkspace({
         fd.set("body", body);
         fd.set("clientMsgId", clientMsgId);
         fd.set("image", file);
+        if (replyToMessageId) fd.set("replyToMessageId", replyToMessageId);
         res = await fetch(`/api/messages/conversations/${convId}/messages`, {
           method: "POST",
           credentials: "same-origin",
@@ -653,7 +691,7 @@ export function MessagesWorkspace({
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ body, clientMsgId }),
+          body: JSON.stringify({ body, clientMsgId, replyToMessageId }),
         });
       }
 
@@ -730,6 +768,8 @@ export function MessagesWorkspace({
     setEmojiOpen(false);
     setDrafts((prev) => ({ ...prev, [convId]: "" }));
     clearSelectedImage();
+    const replyId = replyTarget?.id ?? null;
+    setReplyTarget(null);
     if (stopTypingTimerRef.current) window.clearTimeout(stopTypingTimerRef.current);
     sendTypingSignal(convId, false);
     lastTypingSentRef.current = 0;
@@ -739,6 +779,7 @@ export function MessagesWorkspace({
       body: trimmed,
       file: fileToSend,
       clientMsgId,
+      replyToMessageId: replyId,
     });
     textareaRef.current?.focus();
   }
@@ -754,6 +795,25 @@ export function MessagesWorkspace({
     if (!activeId) return;
     handleDraftChange(currentDraft + emoji);
     textareaRef.current?.focus();
+  }
+
+  async function hideConversation(convId: string) {
+    if (!window.confirm("Ẩn cuộc trò chuyện này khỏi danh sách của bạn? Lịch sử của người kia không bị xóa.")) return;
+    const res = await fetch(`/api/messages/conversations/${convId}`, { method: "DELETE", credentials: "same-origin" });
+    if (!res.ok) { setComposerError("Không thể ẩn cuộc trò chuyện."); return; }
+    setConversations((prev) => prev.filter((c) => c.id !== convId));
+    if (activeId === convId) setActiveId(null);
+  }
+
+  async function respondRequest(requestId: string, action: "accept" | "decline" | "block") {
+    const res = await fetch("/api/messages/requests", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ requestId, action }) });
+    const data = (await res.json()) as { conversationId?: string; error?: string };
+    if (!res.ok) { setComposerError(data.error || "Không thể xử lý yêu cầu."); return; }
+    setRequests((prev) => prev.filter((r) => r.id !== requestId));
+    if (action === "accept" && data.conversationId) {
+      await refreshConversationsList();
+      await openConversation(data.conversationId);
+    }
   }
 
   const normalizedSearch = search.trim().toLowerCase();
@@ -847,8 +907,22 @@ export function MessagesWorkspace({
                 </button>
               )}
             </div>
+            <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-card p-1 text-xs">
+              <button type="button" onClick={() => setSidebarTab("chats")} className={sidebarTab === "chats" ? "rounded-md bg-gold px-2 py-1.5 font-semibold text-navy" : "rounded-md px-2 py-1.5 text-muted"}>Hội thoại</button>
+              <button type="button" onClick={() => setSidebarTab("requests")} className={sidebarTab === "requests" ? "rounded-md bg-gold px-2 py-1.5 font-semibold text-navy" : "rounded-md px-2 py-1.5 text-muted"}>Tin nhắn chờ {requests.length ? `(${requests.length})` : ""}</button>
+            </div>
           </div>
 
+          {sidebarTab === "requests" ? (
+            <div className={styles.convScroll}>
+              {requests.length === 0 ? <p className="px-4 py-10 text-center text-xs text-muted">Không có yêu cầu tin nhắn mới.</p> : requests.map((request) => (
+                <div key={request.id} className="border-b border-line px-4 py-4">
+                  <div className="flex items-center gap-3"><Avatar name={request.sender.displayName} url={request.sender.avatarUrl} size={40} /><div className="min-w-0"><p className="truncate text-sm font-semibold text-fg">{request.sender.displayName}</p><p className="text-xs text-muted">Muốn nhắn tin với bạn</p></div></div>
+                  <div className="mt-3 flex gap-2"><button type="button" onClick={() => void respondRequest(request.id, "accept")} className="rounded-lg bg-gold px-3 py-1.5 text-xs font-semibold text-navy">Chấp nhận</button><button type="button" onClick={() => void respondRequest(request.id, "decline")} className="rounded-lg border border-line px-3 py-1.5 text-xs text-muted">Từ chối</button><button type="button" onClick={() => void respondRequest(request.id, "block")} className="rounded-lg border border-danger/40 px-3 py-1.5 text-xs text-danger">Chặn</button></div>
+                </div>
+              ))}
+            </div>
+          ) : (
           <div className={styles.convScroll}>
             {filteredConvs.length > 0 && (
               <>
@@ -865,7 +939,7 @@ export function MessagesWorkspace({
                           }`
                         : "Bắt đầu cuộc trò chuyện";
                     return (
-                      <li key={conv.id}>
+                      <li key={conv.id} className={styles.convRow}>
                         <button
                           type="button"
                           onClick={() => void openConversation(conv.id)}
@@ -903,6 +977,7 @@ export function MessagesWorkspace({
                             </span>
                           </span>
                         </button>
+                        <button type="button" onClick={() => void hideConversation(conv.id)} className={styles.hideConversationBtn} aria-label="Ẩn cuộc trò chuyện">×</button>
                       </li>
                     );
                   })}
@@ -965,6 +1040,7 @@ export function MessagesWorkspace({
               </div>
             )}
           </div>
+          )}
         </aside>
 
         {/* ===== Khu vực trò chuyện chính ===== */}
@@ -1106,6 +1182,7 @@ export function MessagesWorkspace({
                     return (
                       <div
                         key={m.id}
+                        ref={(node) => { messageRefs.current[m.id] = node; }}
                         className={`${styles.msgRow} ${isMine ? styles.msgMine : styles.msgPeer}`}
                       >
                         {!isMine && (
@@ -1116,6 +1193,12 @@ export function MessagesWorkspace({
                           />
                         )}
                         <div className={styles.msgCol}>
+                          {m.replyTo && (
+                            <button type="button" className="mb-1 max-w-full rounded-lg border border-line bg-card px-2 py-1 text-left text-[11px] text-muted" onClick={() => { const target = messageRefs.current[m.replyTo?.id ?? ""]; target?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>
+                              <span className="block font-semibold text-fg">{m.replyTo.senderName || "Tin nhắn gốc"}</span>
+                              <span className="block max-w-[240px] truncate">{m.replyTo.deleted ? "Tin nhắn đã được thu hồi" : (m.replyTo.body || "Ảnh đính kèm")}</span>
+                            </button>
+                          )}
                           {m.attachments.length > 0 && (
                             <div className={styles.attachGrid}>
                               {m.attachments.map((att) => (
@@ -1168,6 +1251,7 @@ export function MessagesWorkspace({
                                 )}
                               </>
                             )}
+                            <button type="button" onClick={() => setReplyTarget(m)} className="ml-2 text-muted hover:text-gold" aria-label="Trả lời tin nhắn">Trả lời</button>
                           </div>
                         </div>
                       </div>
@@ -1231,6 +1315,13 @@ export function MessagesWorkspace({
                       </div>
                     )}
 
+                    {replyTarget && (
+                      <div className="mb-2 flex items-center justify-between rounded-lg border border-gold/40 bg-card px-3 py-2 text-xs">
+                        <div className="min-w-0"><p className="font-semibold text-gold">Đang trả lời {replyTarget.senderId === currentUserId ? "chính mình" : activeConv.peer.displayName}</p><p className="truncate text-muted">{replyTarget.body || (replyTarget.attachments.length ? "Ảnh đính kèm" : "Tin nhắn đã thu hồi")}</p></div>
+                        <button type="button" onClick={() => setReplyTarget(null)} className="ml-3 text-muted hover:text-fg" aria-label="Hủy trích dẫn">×</button>
+                      </div>
+                    )}
+
                     {emojiOpen && (
                       <div ref={emojiRef} className={styles.emojiPopover} role="dialog" aria-label="Chọn biểu tượng cảm xúc">
                         {EMOJIS.map((em) => (
@@ -1291,6 +1382,7 @@ export function MessagesWorkspace({
                         maxLength={4000}
                         onChange={(e) => handleDraftChange(e.target.value)}
                         onKeyDown={handleKeyDown}
+                        onPaste={handlePaste}
                         placeholder="Nhập tin nhắn… (Enter để gửi, Shift+Enter xuống dòng)"
                         aria-label="Nội dung tin nhắn"
                         className={styles.textarea}
