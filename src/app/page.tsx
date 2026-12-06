@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { HomeSection } from "@/components/home/Sections";
 import { TravelShowcase } from "@/components/home/TravelShowcase";
 import { SiteFooter } from "@/components/site/SiteFooter";
@@ -7,6 +8,10 @@ import { journeyCollections } from "@/lib/journeystory-read";
 import { collectionPage } from "@/lib/journeystory-view";
 import { getLanguage } from "@/lib/i18n-server";
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: { url: "/" },
+};
 export default async function HomePage() {
   const [s, sections, result, language] = await Promise.all([
     getHomeSettings(), getHomeSections(), journeyCollections({ includeEmpty: true }).then(journeys => ({ journeys, unavailable: false })).catch(() => ({ journeys: [], unavailable: true })),
