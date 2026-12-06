@@ -20,6 +20,7 @@ test('AI credentials stay server-side', () => {
 
 test('AI route validates origin, input and quota before provider call', () => {
   assert.match(route, /sameOrigin/);
+  assert.match(route, /appUrl\(\)/);
   assert.match(route, /2_000/);
   assert.match(route, /reserveAiRequest/);
   assert.match(route, /resolveClientIp/);

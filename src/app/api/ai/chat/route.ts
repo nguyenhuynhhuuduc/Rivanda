@@ -5,13 +5,18 @@ import { buildPrompt, aiSourcesForClient, retrievePublicKnowledge } from "@/lib/
 import { completeWithProvider } from "@/lib/ai/provider";
 import { recordAiSuccess, reserveAiRequest } from "@/lib/ai/rate-limit";
 import { resolveClientIp } from "@/lib/client-ip";
+import { appUrl } from "@/lib/oauth";
 
 export const dynamic = "force-dynamic";
 
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true;
-  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
+  try {
+    const originUrl = new URL(origin);
+    const configuredUrl = new URL(appUrl());
+    return originUrl.protocol === configuredUrl.protocol && originUrl.host === configuredUrl.host;
+  } catch { return false; }
 }
 
 export async function POST(request: Request) {
