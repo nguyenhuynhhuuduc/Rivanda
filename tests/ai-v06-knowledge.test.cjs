@@ -29,8 +29,10 @@ test('Stranger Chat knowledge distinguishes prohibited content from age eligibil
   assert.match(knowledge, /khiêu dâm/);
   assert.match(knowledge, /quấy rối/);
   assert.match(knowledge, /gạ gẫm tình dục/);
-  assert.match(knowledge, /không diễn giải nội quy này thành điều kiện chỉ người từ 18 tuổi/i);
-  assert.match(knowledge, /Do not turn that content prohibition into a claim that only people aged 18 or older may use/);
+  assert.match(knowledge, /tách biệt với điều kiện tham gia hiện hành/i);
+  assert.match(knowledge, /luồng tham gia hiện yêu cầu người dùng xác nhận đủ 18 tuổi/i);
+  assert.match(knowledge, /Keep this content prohibition separate from the current participation gate/);
+  assert.match(knowledge, /existing flow requires the user to confirm they are 18 or older/);
   assert.doesNotMatch(knowledge, /Stranger Chat là[^\n]+có điều kiện 18\+/);
 });
 
