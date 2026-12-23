@@ -1,6 +1,37 @@
 # Quy tắc làm việc với personal-site
 
-Ngày lập: **06/11/2026**. Quy tắc này phản ánh yêu cầu của chủ dự án. Chỉ dẫn mới, rõ ràng của chủ dự án có quyền ưu tiên trong phạm vi được giao; không yêu cầu lại một quyền đã được cấp và còn áp dụng.
+Ngày lập: **06/11/2026**. Cập nhật quy trình Local-First: **23/12/2026**. Quy tắc này phản ánh yêu cầu của chủ dự án. Chỉ dẫn mới, rõ ràng của chủ dự án có quyền ưu tiên trong phạm vi được giao; không yêu cầu lại một quyền đã được cấp và còn áp dụng.
+
+## 0. Quy tắc Local-First bắt buộc (cập nhật 23/12/2026)
+
+Quy trình phát triển bắt buộc: **`LOCAL -> TEST -> COMMIT -> GITHUB -> RAILWAY`**. Chi tiết vận hành nằm tại `LOCAL_FIRST_WORKFLOW.md`.
+
+1. **Mô hình 2 thư mục chính thức:**
+   - **`D:\personal-site` là thư mục DUY NHẤT** được sử dụng để phát triển và chỉnh sửa source code (Source of Truth chính thức). Không tạo repository phát triển chính song song.
+   - **`D:\TheLiems-Backups` là thư mục sao lưu duy nhất** (lưu backup database, backup media và backup source code tại `D:\TheLiems-Backups\source-backups\`), chỉ phục vụ sao lưu, kiểm chứng và khôi phục khi cần thiết. Nếu cần clone source GitHub để đối chiếu, chỉ dùng một thư mục kiểm toán tạm thời riêng biệt và không dùng làm workspace phát triển thứ hai.
+2. **Mọi thay đổi source phải được thực hiện hoặc tích hợp về local trước khi phát hành.** GitHub chỉ là nơi quản lý phiên bản; Railway chỉ là môi trường vận hành.
+3. **Trước khi bắt đầu mỗi task:**
+   - Đọc `PROJECT_CONTEXT.md`, `AGENTS.md`, `PROJECT_STATUS.md` và `PROJECT_SOURCE_MAP.md`.
+   - Kiểm tra `git status`, `git branch -vv` và đối chiếu thay đổi từ GitHub ở chế độ chỉ đọc (`git ls-remote --symref origin`).
+4. **Khi phát triển:**
+   - Chỉnh sửa source tại `D:\personal-site`.
+   - Kiểm tra TypeScript (`node node_modules/typescript/bin/tsc --noEmit --incremental false --pretty false`).
+   - Chạy bộ test liên quan (dùng mock/QA DB cô lập, không ghi DB thật).
+   - Kiểm tra UI trên `localhost` khi có thay đổi giao diện.
+   - Kiểm tra regression và cập nhật tài liệu liên quan (`PROJECT_STATUS.md`, `PROJECT_SOURCE_MAP.md`, `PROJECT_CONTEXT.md`).
+5. **Sau khi hoàn thành:**
+   - Báo cáo rõ danh sách file đã thay đổi, kết quả test và `git diff`.
+   - **Dừng và chờ người dùng xác nhận trước khi commit.**
+6. **Chỉ push GitHub sau khi người dùng phê duyệt rõ ràng.**
+7. **Chỉ deploy Railway sau khi người dùng phê duyệt rõ ràng.**
+8. **Kiểm soát Railway auto-deploy:** Service `sincere-celebration` hiện gắn auto-deploy theo nhánh `demo-v0.1`. Trước khi push phải **cảnh báo rõ rằng `git push` có thể kích hoạt deploy Railway**; không push nếu chưa được phê duyệt cả deployment; đề xuất cơ chế deployment có kiểm soát khi cần và không tự ý thay đổi cấu hình Railway.
+9. **Không chỉnh sửa source trực tiếp trên Railway.**
+10. **Nếu sử dụng OpenAI Codex Cloud:**
+    - Không tự ý merge Pull Request trên GitHub.
+    - Không tự ý push vào branch triển khai (`demo-v0.1` hoặc `main`).
+    - Phải đưa thay đổi về local để review, kiểm tra TypeScript và test trước khi hợp nhất vào branch chính.
+11. **Không để tồn tại phiên bản source đã phát hành trên GitHub mà người dùng không có khả năng truy cập và quản lý trên local.**
+12. **Không chuyển branch triển khai sang `main`** (hoặc merge `demo-v0.1` vào `main`) khi chưa có sự phê duyệt của người dùng.
 
 ## 1. Đọc ngữ cảnh trước khi làm
 

@@ -48,6 +48,9 @@ dumps/
 *.dump
 *.dmp
 *.enc
+*.aes
+*.aesgcm
+*.dpapi
 *.db
 *.sqlite
 *.sqlite3

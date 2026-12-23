@@ -750,3 +750,46 @@ Temporary QA app/MySQL và bản sao browser được dừng/xóa sau kiểm th�
 - Cookie namespace QA (`session_qa`, `oauth_flow_qa`, `auth_reauth_grant_qa`) tách khỏi website chính; regression isolation và auth regression **65/65 PASS**, TypeScript/build **PASS**.
 - SMTP delivery/verify đã PASS trong cùng QA run theo launcher và browser evidence. Không gửi thêm email trong postflight.
 - Security backlog trước Production: `qa_runner` trên QA hiện có quyền toàn server (`*.*` và nhiều quyền quản trị), cần hạ least privilege; sự cố runtime cũ từng kết nối 3306 vẫn được ghi nhận và các flow cũ không thể quy về QA. Facebook OAuth, multi-device, Linking/Unlinking và OAuth multi-tab tiếp tục **PAUSED/NOT VERIFIED**.
+
+
+## 20. Thống nhất Local-First Source of Truth & Kiểm toán toàn diện — 23/12/2026
+
+Mục này bổ sung mốc kiểm toán ngày **23/12/2026** mà không xóa lịch sử các mục 1–19 ở trên. Sau mốc ngày 03/12/2026, dự án đã được phát triển thêm 33 commit trên nhánh `demo-v0.1` (03–06/12/2026, HEAD `ecc29223c2c6b78e3bd1fadeda18f48490e80658`) bao gồm: Brevo/Resend email adapter, `PUBLIC_BETA`, song ngữ VI/EN, `Be Vietnam Pro`, Community V0.3 (Privacy/Blocks/Stranger Chat — mig 014), TheLiems AI V0.4–V0.6 (mig 015), Messenger V0.5 (mig 016), và metadata tên miền `theliems.blog`.
+
+- **Xác minh Source of Truth:** Đối chiếu live ngày 23/12/2026 xác nhận `D:\personal-site` (`demo-v0.1`, `ecc2922`, `548/548` blob khớp SHA-1) đồng bộ 100% với GitHub `nguyenhuynhhuuduc/Rivanda` nhánh `demo-v0.1` (0 PR, 0 branch `codex/*`). Default branch `main` (`f6daa8b`) tụt sau 33 commit.
+- **Cấu trúc 2 thư mục chính thức:** `D:\personal-site` là thư mục **DUY NHẤT** để phát triển và chỉnh sửa source code; `D:\TheLiems-Backups` là kho sao lưu duy nhất (DB, Media và source backup tại `D:\TheLiems-Backups\source-backups\`), chỉ phục vụ sao lưu, kiểm chứng và khôi phục.
+- **Backup trước thống nhất:** Đã tạo snapshot source sạch có SHA-256 và đồng bộ về `D:\TheLiems-Backups\source-backups\pre-unification-20261223-193600` (`3.124/3.124` file xác minh SHA-256, tổng `3.126` file gồm manifest/checksum, `137,86 MB`, không chứa `.env.local`/`node_modules`/`uploads`). Bản tạo ban đầu tại `D:\TheLiems-Source-Backups\pre-unification-20261223-193600` đang được giữ nguyên chờ chủ dự án xác nhận trước khi xóa. Các thư mục backup cũ trong `D:\TheLiems-Backups` (`2,44 GB`, v0.3–v0.5) giữ nguyên và xác nhận chỉ chứa DB & Media backups.
+- **Trạng thái Railway (23/12/2026):** Project `TheLiems` (`7d5099dd-5623-41c5-a103-0b4fd61c6a27`), environment duy nhất `staging`, hiện **OFFLINE** (`sincere-celebration` & `MySQL` chuyển `REMOVED` lúc `23/12/2026 17:49 +07` khi Trial usage đạt `$5.20`). Hai Volume (`343,84 MB` uploads & `171,61 MB` MySQL) vẫn `READY`.
+- **Trạng thái Local MySQL (23/12/2026):** `127.0.0.1:3306 / personal_site` (MySQL `8.0.46`) đang chạy với **55 bảng / 72 FK** (có `001–007, 009–011`; chưa chạy `008, 012–016`).
+- **Bộ tài liệu tham chiếu mới:**
+  - `PROJECT_HANDOVER_AUDIT.md` — Kiểm toán toàn diện hệ thống & danh sách lỗi Critical/High mới phát hiện.
+  - `CODEX_GITHUB_RAILWAY_AUDIT.md` — Đối chiếu trực tiếp Local ↔ GitHub ↔ Codex ↔ Railway ↔ Backup.
+  - `LOCAL_FIRST_WORKFLOW.md` — Quy trình bắt buộc `LOCAL -> TEST -> COMMIT -> GITHUB -> RAILWAY`.
+  - `PROJECT_SOURCE_MAP.md` — Bản đồ 24 module, DB, API, Upload và External Services.
+  - `PROJECT_STATUS.md` — Trạng thái 24 module, lỗi mở, deployment & backup status.
+  - `LOCAL_UNIFICATION_REPORT.md` — Báo cáo hoàn thành thống nhất Local-First.
+
+## 21. Hoàn thiện Database Local (Phase 2A–2C) & Định hướng Hosting Portable — 23/12/2026
+
+Mục này ghi nhận mốc hoàn thành nâng cấp schema database local chính sau khi đã kiểm chứng đầy đủ trên môi trường QA cô lập, giữ nguyên toàn bộ lịch sử mục 1–20 ở trên.
+
+- **Database Local chính (`127.0.0.1:3306 / personal_site`, MySQL `8.0.46`):**
+  - Đã áp dụng thành công chuỗi 5 migration **`012 -> 013 -> 014 -> 015 -> 016`** qua runner chuyên dụng [`scripts/apply-local-main-migrations.cjs`](scripts/apply-local-main-migrations.cjs) (tái sử dụng logic từ [`scripts/validate-local-migrations-qa.cjs`](scripts/validate-local-migrations-qa.cjs), giữ nguyên toàn bộ guard chặn cổng `3306` của các runner QA).
+  - Trạng thái hiện tại (100% parity với QA): **`79` bảng** (`79/79` InnoDB), **`565` cột**, **`222` index phân biệt** (`360` dòng), **`108` FK phân biệt** (`112` dòng), **`67` CHECK constraints**, **`11` dòng `schema_migrations`**, và **`6/6` singleton markers** (đã ghi `auth_persistence_schema_state(1,12,2)` và `auth_session_security_schema_state(1,13,1)`).
+  - **Bảo toàn dữ liệu cũ:** `54/54` bảng dữ liệu tiền-migration khớp 100% SHA-256 content fingerprint và số dòng (`users=3`, `photos=160`, `posts=17`, `messages=3`, `0` bản ghi mồ côi).
+  - **Migration hoãn:** `008_journeystory_maps.sql` tiếp tục **`DEFERRED`** (chưa áp dụng, chưa có Admin CRUD writer).
+  - **3 Drift giữ nguyên (xử lý riêng về sau):** (A) `home_settings` collation `utf8mb4_0900_ai_ci`, (B) `1/3` user chưa có `cyber_virtual_ips` (`next_slot=4`), (C) thiếu `4` dòng lịch sử `schema_migrations` cho `006, 009, 010, 011`.
+- **Backup & Môi trường QA được bảo toàn:**
+  - Bản backup thật trước migration đã kiểm chứng restore (`0` diff): `D:\TheLiems-Backups\local-database-backups\pre-migration-20261223-201308\` (`AES-256-GCM` + `DPAPI-CurrentUser`, `12/12` SHA-256 PASS).
+  - Cơ sở dữ liệu QA cô lập (`79` bảng) giữ nguyên trên đĩa (tiến trình `mysqld:3307` đã tắt sạch): `D:\TheLiems-Backups\local-database-qa\mysql-3307-20261223\`.
+  - Bản backup source sạch `D:\TheLiems-Backups\source-backups\pre-unification-20261223-193600\` được bảo toàn (thư mục tạm `D:\TheLiems-Source-Backups\` đã xóa sau xác minh SHA-256).
+- **Kiểm chứng Phase 2C:** TypeScript `tsc --noEmit --incremental false` **PASS (`0` lỗi)**; `29` bộ unit/migration test **`168/168 PASS`**; localhost read-only probe `20/20` route (`127.0.0.1:3099` -> `personal_site:3306`) **`0` lỗi DB / `0` HTTP 500** (`0` dữ liệu test ghi vào DB chính). Các lỗi bảo mật đã biết chưa được vá trong Phase 2C.
+- **Định hướng Deployment mới (chính thức từ 23/12/2026):**
+  - Hoàn thiện TheLiems trên local trước (`D:\personal-site`), sau đó khảo sát và chuyển từ Railway sang nền tảng hosting miễn phí phù hợp.
+  - Chưa lựa chọn nhà cung cấp cụ thể; ưu tiên kiến trúc portable, không lệ thuộc nhà cung cấp hosting; không thay đổi kiến trúc source code chỉ để phục vụ chuyển hosting ở thời điểm hiện tại.
+  - Giữ nguyên Railway (`OFFLINE`), `railway.json` và tên miền `theliems.blog`; tiếp tục ghi nhận rủi ro dữ liệu phát sinh trên Railway giai đoạn 06/12–23/12 chưa được backup đầy đủ.
+- **Báo cáo kỹ thuật bổ sung:**
+  - `LOCAL_WORKSPACE_READY_REPORT.md` — Xác nhận hoàn tất mô hình 2 thư mục Local-First.
+  - `LOCAL_DATABASE_READINESS_REPORT.md` — Kiểm toán sâu DB local & kế hoạch migration an toàn (Phase 2).
+  - `LOCAL_DATABASE_MIGRATION_QA_REPORT.md` — Kết quả backup thật và kiểm chứng migration cô lập trên QA (Phase 2B).
+  - `LOCAL_DATABASE_MIGRATION_FINAL_REPORT.md` — Kết quả áp dụng migration `012–016` vào DB local chính `personal_site` (Phase 2C).
