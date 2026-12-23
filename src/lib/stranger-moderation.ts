@@ -1,10 +1,151 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { RowDataPacket, ResultSetHeader } from "mysql2";
 import { pool } from "@/lib/db";
 import { idOf } from "@/lib/discovery-community/model";
 
 export type ModerationAction = "allow" | "warn" | "block" | "escalate";
 export type ModerationResult = { action: ModerationAction; ruleId: string | null; warning?: string };
+
+export const STRANGER_REPORT_REASONS = [
+  "Quấy rối",
+  "Đe dọa",
+  "Spam hoặc lừa đảo",
+  "Nội dung tình dục không phù hợp",
+  "Xâm phạm quyền riêng tư",
+  "Lý do khác",
+] as const;
+
+export function isAllowedStrangerReportReason(reason: string): boolean {
+  return (STRANGER_REPORT_REASONS as readonly string[]).includes(reason);
+}
+
+const ACTION_SEVERITY: Record<ModerationAction, number> = {
+  allow: 0,
+  warn: 1,
+  block: 2,
+  escalate: 3,
+};
+
+const MODERATION_WARNING_TEXT =
+  "Tin nhắn của bạn có dấu hiệu chứa nội dung không phù hợp. Vui lòng tuân thủ quy tắc cộng đồng TheLiems.";
+
+const CONFIRMATION_TTL_MS = 2 * 60 * 1000;
+const MAX_CONSUMED_TOKENS = 5000;
+const EPHEMERAL_FALLBACK_SECRET = randomBytes(32).toString("hex");
+const consumedConfirmationTokens = new Map<string, number>();
+
+function confirmationSecret(): string {
+  const configured = process.env.SESSION_SECRET?.trim();
+  return configured && configured.length >= 16 ? configured : EPHEMERAL_FALLBACK_SECRET;
+}
+
+function confirmationContentHash(text: string): string {
+  return createHash("sha256")
+    .update(`${text.trim()}\u001f${normalizeStrangerText(text)}`)
+    .digest("hex");
+}
+
+function pruneConsumedTokens(now: number): void {
+  for (const [jti, exp] of consumedConfirmationTokens) {
+    if (exp <= now) consumedConfirmationTokens.delete(jti);
+  }
+  if (consumedConfirmationTokens.size > MAX_CONSUMED_TOKENS) {
+    const excess = consumedConfirmationTokens.size - MAX_CONSUMED_TOKENS;
+    let removed = 0;
+    for (const jti of consumedConfirmationTokens.keys()) {
+      consumedConfirmationTokens.delete(jti);
+      removed += 1;
+      if (removed >= excess) break;
+    }
+  }
+}
+
+export function issueWarnConfirmationToken(input: {
+  userId: string;
+  sessionId: string;
+  text: string;
+  ttlMs?: number;
+  now?: number;
+}): string {
+  const now = input.now ?? Date.now();
+  const ttlMs = input.ttlMs ?? CONFIRMATION_TTL_MS;
+  const payload = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      a: "warn",
+      u: idOf(input.userId),
+      s: idOf(input.sessionId),
+      h: confirmationContentHash(input.text),
+      jti: randomUUID(),
+      exp: now + ttlMs,
+    }),
+    "utf8",
+  ).toString("base64url");
+  const sig = createHmac("sha256", confirmationSecret())
+    .update(`stranger-warn:${payload}`)
+    .digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+export function consumeWarnConfirmationToken(input: {
+  token: string;
+  userId: string;
+  sessionId: string;
+  text: string;
+  now?: number;
+}): boolean {
+  const now = input.now ?? Date.now();
+  pruneConsumedTokens(now);
+  if (typeof input.token !== "string" || input.token.length < 32 || input.token.length > 1024) return false;
+  const dot = input.token.indexOf(".");
+  if (dot <= 0 || dot !== input.token.lastIndexOf(".")) return false;
+  const payload = input.token.slice(0, dot);
+  const sig = input.token.slice(dot + 1);
+  if (!payload || !sig) return false;
+
+  const expectedSig = createHmac("sha256", confirmationSecret())
+    .update(`stranger-warn:${payload}`)
+    .digest("base64url");
+  const actualBuf = Buffer.from(sig, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+  if (actualBuf.length !== expectedBuf.length || !timingSafeEqual(actualBuf, expectedBuf)) return false;
+
+  let parsed: { v?: unknown; a?: unknown; u?: unknown; s?: unknown; h?: unknown; jti?: unknown; exp?: unknown };
+  try {
+    parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as typeof parsed;
+  } catch {
+    return false;
+  }
+
+  let normalizedUserId: string;
+  let normalizedSessionId: string;
+  try {
+    normalizedUserId = idOf(input.userId);
+    normalizedSessionId = idOf(input.sessionId);
+  } catch {
+    return false;
+  }
+
+  if (
+    parsed.v !== 1 ||
+    parsed.a !== "warn" ||
+    parsed.u !== normalizedUserId ||
+    parsed.s !== normalizedSessionId ||
+    parsed.h !== confirmationContentHash(input.text) ||
+    typeof parsed.jti !== "string" ||
+    parsed.jti.length < 16 ||
+    typeof parsed.exp !== "number" ||
+    !Number.isFinite(parsed.exp) ||
+    parsed.exp <= now ||
+    parsed.exp > now + CONFIRMATION_TTL_MS + 60_000
+  ) {
+    return false;
+  }
+
+  if (consumedConfirmationTokens.has(parsed.jti)) return false;
+  consumedConfirmationTokens.set(parsed.jti, parsed.exp);
+  return true;
+}
 
 const BUILTIN_RULES: Array<{ phrase: string; action: Exclude<ModerationAction, "allow"> }> = [
   { phrase: "child porn", action: "escalate" },
@@ -42,24 +183,32 @@ function matches(text: string, phrase: string): boolean {
 export async function moderateStrangerText(raw: string): Promise<ModerationResult> {
   const normalized = normalizeStrangerText(raw);
   if (!normalized) return { action: "allow", ruleId: null };
+  let strictest: ModerationResult = { action: "allow", ruleId: null };
+  const consider = (action: Exclude<ModerationAction, "allow">, ruleId: string | null) => {
+    if (ACTION_SEVERITY[action] > ACTION_SEVERITY[strictest.action]) {
+      strictest = { action, ruleId, warning: MODERATION_WARNING_TEXT };
+    }
+  };
   try {
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT id, normalized_phrase, action FROM stranger_chat_moderation_rules
        WHERE enabled = 1 ORDER BY CHAR_LENGTH(normalized_phrase) DESC LIMIT 200`,
     );
     for (const row of rows) {
-      if (matches(normalized, String(row.normalized_phrase))) {
-        const action = row.action as Exclude<ModerationAction, "allow">;
-        return { action, ruleId: String(row.id), warning: "Tin nhắn của bạn có dấu hiệu chứa nội dung không phù hợp. Vui lòng tuân thủ quy tắc cộng đồng TheLiems." };
+      const action = String(row.action);
+      if ((action === "warn" || action === "block" || action === "escalate") && matches(normalized, String(row.normalized_phrase))) {
+        consider(action, String(row.id));
       }
     }
   } catch {
     // Before 014 is applied, use the safe built-in baseline.
   }
-  const hit = BUILTIN_RULES.find((rule) => matches(normalized, rule.phrase));
-  return hit
-    ? { action: hit.action, ruleId: null, warning: "Tin nhắn của bạn có dấu hiệu chứa nội dung không phù hợp. Vui lòng tuân thủ quy tắc cộng đồng TheLiems." }
-    : { action: "allow", ruleId: null };
+  for (const rule of BUILTIN_RULES) {
+    if (matches(normalized, rule.phrase)) {
+      consider(rule.action, null);
+    }
+  }
+  return strictest;
 }
 
 export function moderationFingerprint(userId: string, body: string): string {

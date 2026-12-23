@@ -793,3 +793,13 @@ Mục này ghi nhận mốc hoàn thành nâng cấp schema database local chín
   - `LOCAL_DATABASE_READINESS_REPORT.md` — Kiểm toán sâu DB local & kế hoạch migration an toàn (Phase 2).
   - `LOCAL_DATABASE_MIGRATION_QA_REPORT.md` — Kết quả backup thật và kiểm chứng migration cô lập trên QA (Phase 2B).
   - `LOCAL_DATABASE_MIGRATION_FINAL_REPORT.md` — Kết quả áp dụng migration `012–016` vào DB local chính `personal_site` (Phase 2C).
+  - `LOCAL_FOUNDATION_CHECKPOINT_REPORT.md` — Mốc checkpoint local `fd9456a` và kế hoạch Phase 3 (Phase 2D).
+
+## 22. Phase 3A — Stranger Chat Security Remediation (P0) — 23/12/2026
+
+Mục này ghi nhận trạng thái tổng quát của đợt khắc phục bảo mật P0 tại local (chi tiết kỹ thuật bảo mật lưu riêng trong báo cáo cục bộ `SECURITY_REMEDIATION_PHASE_3A_REPORT.md`, không đưa vào commit công khai).
+
+- **Phạm vi Phase 3A:** Chỉ xử lý `P0-01` (cưỡng chế moderation phía server cho Stranger Chat) và `P0-02` (khắc phục Report API cho phiên chat đang hoạt động, kèm kiểm tra quyền, validation và chống báo cáo trùng). Không thay đổi database schema, không sửa các module ngoài phạm vi.
+- **Kết quả kiểm chứng Phase 3A:** TypeScript (`tsc --noEmit --incremental false`) **PASS (`0` lỗi)**; `29` bộ test nền (`168/168`) + bộ test bảo mật mới `tests/stranger-chat-security.test.cjs` (`10/10`) đều **PASS**; kiểm thử tích hợp hai người dùng thật + SSE trên môi trường QA cô lập (`127.0.0.1:3307 / personal_site_migration_qa`) đạt **`12/12 PASS`**; Browser E2E đánh dấu **`BLOCKED / NOT_TESTED`** do workspace chưa cài Playwright/CDP.
+- **An toàn dữ liệu & phạm vi:** Database chính `127.0.0.1:3306 / personal_site` giữ nguyên **100% không thay đổi** (`79` bảng, `54/54` fingerprint không đổi). Railway tiếp tục giữ nguyên **`OFFLINE`**.
+- **Hạng mục còn mở (Phase 3B+):** Các nhóm P1 (AI quota/usage, Message Requests, User Privacy, OAuth cookie/CSRF, Admin Stranger Chat) và P2 (cleanup, test drift cũ, 3 schema drift, mig `008`) chưa xử lý trong Phase 3A; chưa commit — chờ chủ dự án phê duyệt.

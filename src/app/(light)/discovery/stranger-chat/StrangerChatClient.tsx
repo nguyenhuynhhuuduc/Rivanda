@@ -13,7 +13,16 @@ type Session = {
   partnerTyping?: boolean;
 } | null;
 type Message = { id: string; body: string; senderAlias: string; createdAt: string };
-type Payload = { session?: Session; messages?: Message[]; error?: string; moderation?: "warn" | "block" | "escalate"; requiresConfirmation?: boolean };
+type Payload = {
+  ok?: boolean;
+  session?: Session;
+  messages?: Message[];
+  error?: string;
+  moderation?: "warn" | "block" | "escalate";
+  requiresConfirmation?: boolean;
+  confirmationToken?: string;
+  duplicate?: boolean;
+};
 type Connection = "connected" | "connecting" | "reconnecting" | "offline" | "ended";
 type SessionAction = "block" | "leave" | "skip";
 
@@ -66,7 +75,10 @@ export function StrangerChatClient() {
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reportDescription, setReportDescription] = useState("");
   const [reportMessageId, setReportMessageId] = useState<string | null>(null);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportFeedback, setReportFeedback] = useState("");
   const [warnPending, setWarnPending] = useState(false);
+  const [confirmationToken, setConfirmationToken] = useState<string | null>(null);
   const [connection, setConnection] = useState<Connection>("offline");
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
@@ -107,6 +119,11 @@ export function StrangerChatClient() {
   }
 
   function setCurrentSession(next: Session) {
+    if (sessionRef.current?.id !== next?.id) {
+      setWarnPending(false);
+      setConfirmationToken(null);
+      setReportFeedback("");
+    }
     sessionRef.current = next;
     setSession(next);
   }
@@ -299,21 +316,39 @@ export function StrangerChatClient() {
   async function send(confirmModeration = false) {
     const current = sessionRef.current;
     if (!current || current.status !== "matched" || !text.trim() || sending) return;
+    if (confirmModeration && !confirmationToken) return;
     setSending(true);
     setSendFailed(false);
+    setReportFeedback("");
     sendTyping(false);
     try {
-      const payload = await action({ action: "send", sessionId: current.id, text, confirmModeration });
+      const payload = await action({
+        action: "send",
+        sessionId: current.id,
+        text,
+        confirmModeration,
+        ...(confirmModeration && confirmationToken ? { confirmationToken } : {}),
+      });
       if (!payload.error) {
         setText("");
         setWarnPending(false);
+        setConfirmationToken(null);
         if (composerRef.current) { composerRef.current.style.height = "auto"; composerRef.current.focus(); }
       } else {
         setSendFailed(true);
-        if (payload.requiresConfirmation) { setWarnPending(true); setNotice(`${payload.error} Bạn có thể chỉnh sửa hoặc gửi lại sau khi đã xem cảnh báo.`); }
+        if (payload.requiresConfirmation === true && typeof payload.confirmationToken === "string" && payload.confirmationToken.length > 0) {
+          setWarnPending(true);
+          setConfirmationToken(payload.confirmationToken);
+          setNotice(`${payload.error} Bạn có thể chỉnh sửa hoặc gửi lại sau khi đã xem cảnh báo.`);
+        } else {
+          setWarnPending(false);
+          setConfirmationToken(null);
+        }
       }
     } catch {
       setSendFailed(true);
+      setWarnPending(false);
+      setConfirmationToken(null);
       setNotice("Không gửi được tin nhắn. Bạn có thể thử lại.");
     } finally {
       setSending(false);
@@ -322,11 +357,36 @@ export function StrangerChatClient() {
 
   async function report() {
     const current = sessionRef.current;
-    if (!current) return;
-    await action({ action: "report", sessionId: current.id, messageId: reportMessageId, reason: reportReason, description: reportDescription });
-    setReportOpen(false);
-    setReportDescription("");
-    setReportMessageId(null);
+    if (!current || reportSubmitting) return;
+    setReportSubmitting(true);
+    setReportFeedback("");
+    try {
+      const payload = await action({
+        action: "report",
+        sessionId: current.id,
+        messageId: reportMessageId,
+        reason: reportReason,
+        description: reportDescription,
+      });
+      if (!payload.error) {
+        setReportOpen(false);
+        setReportDescription("");
+        setReportMessageId(null);
+        setNotice("");
+        setReportFeedback("Đã gửi báo cáo. Cảm ơn bạn đã giúp giữ cộng đồng an toàn.");
+      } else {
+        setNotice(payload.error);
+        if (payload.duplicate) {
+          setReportOpen(false);
+          setReportDescription("");
+          setReportMessageId(null);
+        }
+      }
+    } catch {
+      setNotice("Không thể gửi báo cáo lúc này. Vui lòng thử lại.");
+    } finally {
+      setReportSubmitting(false);
+    }
   }
 
   return <div className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
@@ -345,10 +405,11 @@ export function StrangerChatClient() {
     </div>
     {newMessages > 0 && <button type="button" onClick={() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); setNewMessages(0); }} className="absolute bottom-28 left-1/2 z-10 -translate-x-1/2 rounded-full bg-gold px-4 py-2 text-xs font-semibold text-navy-deep shadow-lg">Tin nhắn mới ({newMessages})</button>}
     <div className="flex-none border-t border-line bg-surface/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur sm:p-4">
-      {ended ? <div className="flex flex-col items-stretch gap-3"><button type="button" onClick={() => void start()} className="w-full rounded-xl bg-gold px-4 py-3 text-sm font-semibold text-navy-deep transition hover:brightness-105"><span className="inline-flex items-center gap-2"><ShuffleIcon />Tìm người tiếp theo</span></button><button type="button" onClick={() => { clearTransport(); endedId.current = null; setCurrentSession(null); setMessages([]); setSystemNotice(""); setNotice(""); }} className="self-center text-xs text-muted transition hover:text-fg">Về màn hình bắt đầu</button></div> : waiting ? <div className="flex items-center justify-between gap-3"><p className="text-xs text-muted">Đang chờ ghép…</p><button type="button" onClick={() => requestSessionAction("leave")} disabled={sessionActionPending} className="rounded-full border border-danger px-3 py-2 text-xs text-danger disabled:opacity-50">Kết thúc</button></div> : <><div className="flex items-end gap-2"><textarea ref={composerRef} value={text} onChange={(event) => { setText(event.target.value); resizeComposer(); scheduleTyping(); }} onBlur={() => sendTyping(false)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} maxLength={2000} rows={1} placeholder="Nhập tin nhắn…" className="max-h-[120px] min-h-[42px] min-w-0 flex-1 resize-none rounded-2xl border border-line bg-card px-4 py-2.5 text-sm leading-6 text-fg outline-none focus:border-gold" aria-label="Tin nhắn" />{warnPending && <button type="button" disabled={sending} onClick={() => void send(true)} className="rounded-xl border border-warning px-3 py-2 text-xs text-warning">Gửi lại</button>}<button type="button" aria-label="Gửi tin nhắn" disabled={sending || !text.trim()} onClick={() => void send()} className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-full bg-gold text-navy-deep shadow-sm transition hover:brightness-105 disabled:opacity-50"><SendIcon /></button></div><div className="mt-3 flex items-center justify-between border-t border-line/70 pt-3"><button type="button" onClick={() => requestSessionAction("skip")} disabled={sessionActionPending} className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline disabled:opacity-50"><ShuffleIcon />Người tiếp theo</button><button type="button" onClick={() => requestSessionAction("leave")} disabled={sessionActionPending} className="text-xs font-medium text-danger hover:underline disabled:opacity-50">Kết thúc cuộc trò chuyện</button></div></>}{sendFailed && <p className="mt-2 text-xs text-danger" role="alert">Gửi chưa thành công. Bạn có thể thử lại.</p>}
+      {ended ? <div className="flex flex-col items-stretch gap-3"><button type="button" onClick={() => void start()} className="w-full rounded-xl bg-gold px-4 py-3 text-sm font-semibold text-navy-deep transition hover:brightness-105"><span className="inline-flex items-center gap-2"><ShuffleIcon />Tìm người tiếp theo</span></button><button type="button" onClick={() => { clearTransport(); endedId.current = null; setCurrentSession(null); setMessages([]); setSystemNotice(""); setNotice(""); }} className="self-center text-xs text-muted transition hover:text-fg">Về màn hình bắt đầu</button></div> : waiting ? <div className="flex items-center justify-between gap-3"><p className="text-xs text-muted">Đang chờ ghép…</p><button type="button" onClick={() => requestSessionAction("leave")} disabled={sessionActionPending} className="rounded-full border border-danger px-3 py-2 text-xs text-danger disabled:opacity-50">Kết thúc</button></div> : <><div className="flex items-end gap-2"><textarea ref={composerRef} value={text} onChange={(event) => { setText(event.target.value); if (warnPending || confirmationToken) { setWarnPending(false); setConfirmationToken(null); } resizeComposer(); scheduleTyping(); }} onBlur={() => sendTyping(false)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} maxLength={2000} rows={1} placeholder="Nhập tin nhắn…" className="max-h-[120px] min-h-[42px] min-w-0 flex-1 resize-none rounded-2xl border border-line bg-card px-4 py-2.5 text-sm leading-6 text-fg outline-none focus:border-gold" aria-label="Tin nhắn" />{warnPending && confirmationToken && <button type="button" disabled={sending} onClick={() => void send(true)} className="rounded-xl border border-warning px-3 py-2 text-xs text-warning">Gửi lại</button>}<button type="button" aria-label="Gửi tin nhắn" disabled={sending || !text.trim()} onClick={() => void send()} className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-full bg-gold text-navy-deep shadow-sm transition hover:brightness-105 disabled:opacity-50"><SendIcon /></button></div><div className="mt-3 flex items-center justify-between border-t border-line/70 pt-3"><button type="button" onClick={() => requestSessionAction("skip")} disabled={sessionActionPending} className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline disabled:opacity-50"><ShuffleIcon />Người tiếp theo</button><button type="button" onClick={() => requestSessionAction("leave")} disabled={sessionActionPending} className="text-xs font-medium text-danger hover:underline disabled:opacity-50">Kết thúc cuộc trò chuyện</button></div></>}{sendFailed && <p className="mt-2 text-xs text-danger" role="alert">Gửi chưa thành công. Bạn có thể thử lại.</p>}
     </div></>}
     {confirmAction && <div className="absolute inset-0 z-30 grid place-items-center bg-black/35 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !sessionActionPending) setConfirmAction(null); }}><div role="dialog" aria-modal="true" aria-labelledby="stranger-action-title" className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-2xl"><h3 id="stranger-action-title" className="text-base font-semibold text-fg">{confirmAction === "block" ? "Chặn người lạ này?" : confirmAction === "skip" ? "Tìm người tiếp theo?" : "Kết thúc cuộc trò chuyện?"}</h3><p className="mt-2 text-sm leading-6 text-muted">{confirmAction === "block" ? "Sau khi chặn, cuộc trò chuyện sẽ kết thúc và hai bạn sẽ không được ghép đôi lại." : confirmAction === "skip" ? "Cuộc trò chuyện hiện tại sẽ kết thúc để bạn tìm một người mới." : "Cuộc trò chuyện hiện tại sẽ kết thúc. Bạn vẫn có thể báo cáo phiên này trong thời gian lưu trữ."}</p><div className="mt-5 flex justify-end gap-2"><button type="button" disabled={sessionActionPending} onClick={() => setConfirmAction(null)} className="rounded-full border border-line px-4 py-2 text-sm text-fg disabled:opacity-50">Hủy</button><button type="button" disabled={sessionActionPending} onClick={() => void performSessionAction()} className={`rounded-full px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${confirmAction === "block" ? "bg-danger" : "bg-gold text-navy-deep"}`}>{sessionActionPending ? "Đang xử lý…" : confirmAction === "block" ? "Chặn và kết thúc" : confirmAction === "skip" ? "Tìm người tiếp theo" : "Kết thúc"}</button></div></div></div>}
-    {reportOpen && <div role="dialog" aria-modal="true" className="absolute inset-x-4 bottom-20 z-20 rounded-2xl border border-line bg-card p-4 shadow-xl"><h3 className="font-semibold text-fg">{reportMessageId ? "Báo cáo tin nhắn" : "Báo cáo cuộc trò chuyện"}</h3><label className="mt-3 block text-sm text-fg">Lý do<select value={reportReason} onChange={(event) => setReportReason(event.target.value)} className="mt-1 block w-full rounded-lg border border-line bg-surface p-2">{REPORT_REASONS.map((reason) => <option key={reason}>{reason}</option>)}</select></label><textarea value={reportDescription} onChange={(event) => setReportDescription(event.target.value)} maxLength={500} placeholder="Mô tả thêm (không bắt buộc)" className="mt-3 min-h-20 w-full rounded-lg border border-line bg-surface p-2 text-sm"/><div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => { setReportOpen(false); setReportMessageId(null); }} className="rounded-lg border border-line px-4 py-2 text-sm">Hủy</button><button type="button" onClick={() => void report()} className="rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-navy-deep">Gửi báo cáo</button></div></div>}
+    {reportOpen && <div role="dialog" aria-modal="true" className="absolute inset-x-4 bottom-20 z-20 rounded-2xl border border-line bg-card p-4 shadow-xl"><h3 className="font-semibold text-fg">{reportMessageId ? "Báo cáo tin nhắn" : "Báo cáo cuộc trò chuyện"}</h3><label className="mt-3 block text-sm text-fg">Lý do<select value={reportReason} onChange={(event) => setReportReason(event.target.value)} disabled={reportSubmitting} className="mt-1 block w-full rounded-lg border border-line bg-surface p-2">{REPORT_REASONS.map((reason) => <option key={reason}>{reason}</option>)}</select></label><textarea value={reportDescription} onChange={(event) => setReportDescription(event.target.value)} disabled={reportSubmitting} maxLength={500} placeholder="Mô tả thêm (không bắt buộc)" className="mt-3 min-h-20 w-full rounded-lg border border-line bg-surface p-2 text-sm"/><div className="mt-3 flex justify-end gap-2"><button type="button" disabled={reportSubmitting} onClick={() => { setReportOpen(false); setReportMessageId(null); }} className="rounded-lg border border-line px-4 py-2 text-sm disabled:opacity-50">Hủy</button><button type="button" disabled={reportSubmitting} onClick={() => void report()} className="rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-navy-deep disabled:opacity-50">{reportSubmitting ? "Đang gửi…" : "Gửi báo cáo"}</button></div></div>}
+    {reportFeedback && <p role="status" className="flex-none border-t border-line bg-card/80 p-3 text-sm text-success">{reportFeedback}</p>}
     {notice && <p role="alert" className="flex-none border-t border-red-200 bg-red-50/40 p-3 text-sm text-red-700">{notice}</p>}
   </div>;
 }

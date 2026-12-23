@@ -2,7 +2,14 @@ import { randomUUID } from "node:crypto";
 import { getCurrentUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { strangerChatSchemaReady, isBlockedEither, reserveChatRate, setBlock } from "@/lib/community-privacy";
-import { activeStrangerPenalty, moderateStrangerText, recordStrangerViolation } from "@/lib/stranger-moderation";
+import {
+  activeStrangerPenalty,
+  consumeWarnConfirmationToken,
+  isAllowedStrangerReportReason,
+  issueWarnConfirmationToken,
+  moderateStrangerText,
+  recordStrangerViolation,
+} from "@/lib/stranger-moderation";
 import { clearStrangerTyping, isStrangerPartnerTyping, setStrangerTyping } from "@/lib/stranger-typing";
 import { idOf, textOf } from "@/lib/discovery-community/model";
 import type { RowDataPacket, ResultSetHeader } from "mysql2";
@@ -72,7 +79,7 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: "Hãy đăng nhập." }, { status: 401, headers });
   if (!(await strangerChatSchemaReady())) return Response.json({ error: "Stranger Chat chưa sẵn sàng." }, { status: 503, headers });
-  let body: { action?: unknown; sessionId?: unknown; text?: unknown; reason?: unknown; description?: unknown; messageId?: unknown; ageConfirmed?: unknown; termsVersion?: unknown; confirmModeration?: unknown; typing?: unknown };
+  let body: { action?: unknown; sessionId?: unknown; text?: unknown; reason?: unknown; description?: unknown; messageId?: unknown; ageConfirmed?: unknown; termsVersion?: unknown; confirmModeration?: unknown; confirmationToken?: unknown; typing?: unknown };
   try { body = (await request.json()) as typeof body; } catch { return Response.json({ error: "Dữ liệu không hợp lệ." }, { status: 400, headers }); }
   const action = String(body.action ?? "");
   try {
@@ -122,26 +129,116 @@ export async function POST(request: Request) {
       return Response.json(await publicSession(user.id), { headers });
     }
 
-    const sessionId = idOf(body.sessionId);
+    let sessionId: string;
+    try {
+      sessionId = idOf(body.sessionId);
+    } catch {
+      return Response.json({ error: "Mã phiên chat không hợp lệ." }, { status: 400, headers });
+    }
     const session = await currentSession(user.id);
-    if (action === "report" && (!session || session.id !== sessionId)) {
-      const reason = textOf(body.reason, 120, true);
-      if (!reason) return Response.json({ error: "Hãy chọn lý do báo cáo." }, { status: 400, headers });
-      const [participants] = await pool.query<RowDataPacket[]>("SELECT 1 FROM stranger_chat_participants p JOIN stranger_chat_sessions s ON s.id=p.session_id WHERE p.session_id=? AND p.user_id=? AND (p.left_at IS NULL OR s.ended_at>DATE_SUB(CURRENT_TIMESTAMP(6), INTERVAL 15 MINUTE)) LIMIT 1", [sessionId, user.id]);
-      if (!participants.length) return Response.json({ error: "Bạn không thuộc phiên chat này." }, { status: 403, headers });
-      const messageId = body.messageId ? idOf(body.messageId) : null;
-      if (messageId) {
-        const [messageRows] = await pool.query<RowDataPacket[]>("SELECT 1 FROM stranger_chat_messages WHERE id=? AND session_id=? LIMIT 1", [messageId, sessionId]);
-        if (!messageRows.length) return Response.json({ error: "Tin nhắn không thuộc phiên chat." }, { status: 403, headers });
+    if (action === "report") {
+      if (typeof body.reason !== "string") {
+        return Response.json({ error: "Hãy chọn lý do báo cáo hợp lệ." }, { status: 400, headers });
       }
-      const description = body.description ? textOf(body.description, 500, true) : null;
-      const reportId = randomUUID();
-      await pool.query("INSERT IGNORE INTO stranger_chat_reports (id,session_id,message_id,reporter_user_id,reason,description) VALUES (?,?,?,?,?,?)", [reportId,sessionId,messageId,user.id,reason,description]);
-      if (messageId) {
-        const [evidence] = await pool.query<RowDataPacket[]>("SELECT body FROM stranger_chat_messages WHERE id=? AND session_id=? LIMIT 1", [messageId, sessionId]);
-        if (evidence[0]) await pool.query("INSERT IGNORE INTO stranger_chat_report_evidence (id,report_id,message_id,body_snapshot) VALUES (?,?,?,?)", [randomUUID(),reportId,messageId,String(evidence[0].body).slice(0,2000)]);
+      let reason: string;
+      try {
+        reason = textOf(body.reason, 120, true);
+      } catch {
+        return Response.json({ error: "Hãy chọn lý do báo cáo hợp lệ." }, { status: 400, headers });
       }
-      return Response.json({ ok: true }, { headers });
+      if (!reason || !isAllowedStrangerReportReason(reason)) {
+        return Response.json({ error: "Lý do báo cáo không hợp lệ." }, { status: 400, headers });
+      }
+      let messageId: string | null = null;
+      if (body.messageId !== undefined && body.messageId !== null && body.messageId !== "") {
+        try {
+          messageId = idOf(body.messageId);
+        } catch {
+          return Response.json({ error: "Mã tin nhắn không hợp lệ." }, { status: 400, headers });
+        }
+      }
+      if (body.description !== undefined && body.description !== null && typeof body.description !== "string") {
+        return Response.json({ error: "Mô tả báo cáo không hợp lệ." }, { status: 400, headers });
+      }
+      let description: string | null = null;
+      if (typeof body.description === "string" && body.description.trim()) {
+        try {
+          description = textOf(body.description, 500, true);
+        } catch {
+          return Response.json({ error: "Mô tả báo cáo không hợp lệ." }, { status: 400, headers });
+        }
+      }
+      if (!(await reserveChatRate(user.id, "stranger_report", 5, 300))) {
+        return Response.json({ error: "Bạn gửi quá nhiều báo cáo. Hãy thử lại sau." }, { status: 429, headers });
+      }
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        const [participants] = await conn.query<RowDataPacket[]>(
+          `SELECT p.session_id, s.status
+             FROM stranger_chat_participants p JOIN stranger_chat_sessions s ON s.id=p.session_id
+            WHERE p.session_id=? AND p.user_id=?
+              AND (p.left_at IS NULL OR s.ended_at>DATE_SUB(CURRENT_TIMESTAMP(6), INTERVAL 15 MINUTE) OR s.expires_at>DATE_SUB(CURRENT_TIMESTAMP(6), INTERVAL 15 MINUTE))
+            LIMIT 1`,
+          [sessionId, user.id],
+        );
+        if (!participants.length) {
+          await conn.rollback();
+          return Response.json({ error: "Bạn không thuộc phiên chat này." }, { status: 403, headers });
+        }
+        const [peers] = await conn.query<RowDataPacket[]>(
+          "SELECT user_id FROM stranger_chat_participants WHERE session_id=? AND user_id<>? LIMIT 1",
+          [sessionId, user.id],
+        );
+        if (!peers.length) {
+          await conn.rollback();
+          return Response.json({ error: "Chưa có đối phương trong phiên chat để báo cáo." }, { status: 409, headers });
+        }
+        let bodySnapshot: string | null = null;
+        if (messageId) {
+          const [messageRows] = await conn.query<RowDataPacket[]>(
+            "SELECT id, body, sender_user_id FROM stranger_chat_messages WHERE id=? AND session_id=? LIMIT 1",
+            [messageId, sessionId],
+          );
+          if (!messageRows.length) {
+            await conn.rollback();
+            return Response.json({ error: "Tin nhắn không thuộc phiên chat." }, { status: 403, headers });
+          }
+          if (String(messageRows[0].sender_user_id).toLowerCase() === user.id.toLowerCase()) {
+            await conn.rollback();
+            return Response.json({ error: "Không thể tự báo cáo tin nhắn của chính mình." }, { status: 400, headers });
+          }
+          bodySnapshot = String(messageRows[0].body).slice(0, 2000);
+        }
+        const [existing] = await conn.query<RowDataPacket[]>(
+          `SELECT id FROM stranger_chat_reports
+            WHERE session_id=? AND reporter_user_id=? AND ((? IS NULL AND message_id IS NULL) OR message_id=?)
+            LIMIT 1 FOR UPDATE`,
+          [sessionId, user.id, messageId, messageId],
+        );
+        if (existing.length) {
+          await conn.rollback();
+          return Response.json({ error: "Bạn đã báo cáo nội dung này trước đó.", duplicate: true }, { status: 409, headers });
+        }
+        const reportId = randomUUID();
+        await conn.query(
+          "INSERT INTO stranger_chat_reports (id,session_id,message_id,reporter_user_id,reason,description) VALUES (?,?,?,?,?,?)",
+          [reportId, sessionId, messageId, user.id, reason, description],
+        );
+        if (messageId && bodySnapshot !== null) {
+          await conn.query(
+            "INSERT INTO stranger_chat_report_evidence (id,report_id,message_id,body_snapshot) VALUES (?,?,?,?)",
+            [randomUUID(), reportId, messageId, bodySnapshot],
+          );
+        }
+        await conn.commit();
+        return Response.json({ ok: true }, { headers });
+      } catch (error) {
+        await conn.rollback().catch(() => {});
+        throw error;
+      } finally {
+        conn.release();
+      }
     }
     if (!session || session.id !== sessionId) return Response.json({ error: "Phiên không khả dụng." }, { status: 404, headers });
     if (action === "typing") {
@@ -161,7 +258,12 @@ export async function POST(request: Request) {
       return Response.json({ ok: true, ended: true }, { headers });
     }
     if (action === "send") {
-      const text = textOf(body.text, 2000, true);
+      let text: string;
+      try {
+        text = textOf(body.text, 2000, true);
+      } catch {
+        return Response.json({ error: "Tin nhắn không hợp lệ." }, { status: 400, headers });
+      }
       if (/https?:\/\//i.test(text) || /<[^>]+>/.test(text)) return Response.json({ error: "Chat với người lạ chỉ nhận tin nhắn văn bản, không link hoặc HTML." }, { status: 400, headers });
       const penalty = await activeStrangerPenalty(user.id);
       if (penalty) return Response.json({ error: "Bạn đang tạm hạn chế gửi tin nhắn Stranger Chat.", penalty }, { status: 403, headers });
@@ -170,14 +272,28 @@ export async function POST(request: Request) {
       const mine = parts.some((p) => String(p.user_id).toLowerCase() === user.id.toLowerCase());
       if (!mine || session.status !== "matched") return Response.json({ error: "Chưa ghép được phòng chat." }, { status: 409, headers });
       const moderation = await moderateStrangerText(text);
-      if ((moderation.action === "block" || moderation.action === "escalate") && body.confirmModeration !== true) {
+      if (moderation.action === "block" || moderation.action === "escalate") {
         await recordStrangerViolation({ sessionId, userId: user.id, ruleId: moderation.ruleId, action: moderation.action, body: text });
         return Response.json({ error: moderation.warning, moderation: moderation.action, requiresConfirmation: false }, { status: 422, headers });
       }
-      if (moderation.action === "warn" && body.confirmModeration !== true) return Response.json({ error: moderation.warning, moderation: "warn", requiresConfirmation: true }, { status: 422, headers });
+      if (moderation.action === "warn") {
+        const confirmed =
+          body.confirmModeration === true &&
+          typeof body.confirmationToken === "string" &&
+          consumeWarnConfirmationToken({ token: body.confirmationToken, userId: user.id, sessionId, text });
+        if (!confirmed) {
+          const confirmationToken = issueWarnConfirmationToken({ userId: user.id, sessionId, text });
+          return Response.json(
+            { error: moderation.warning, moderation: "warn", requiresConfirmation: true, confirmationToken },
+            { status: 422, headers },
+          );
+        }
+      }
       const messageId = randomUUID();
-      if (moderation.action !== "allow") await recordStrangerViolation({ sessionId, userId: user.id, messageId, ruleId: moderation.ruleId, action: moderation.action, body: text });
-      await pool.query("INSERT INTO stranger_chat_messages (id,session_id,sender_user_id,body,moderation_action) VALUES (?,?,?,?,?)", [messageId,sessionId,user.id,text,moderation.action]);
+      await pool.query("INSERT INTO stranger_chat_messages (id,session_id,sender_user_id,body,moderation_action) VALUES (?,?,?,?,?)", [messageId, sessionId, user.id, text, moderation.action]);
+      if (moderation.action !== "allow") {
+        await recordStrangerViolation({ sessionId, userId: user.id, messageId, ruleId: moderation.ruleId, action: moderation.action, body: text });
+      }
       return Response.json({ ok: true, moderation: moderation.action }, { headers });
     }
     if (action === "block") {

@@ -28,7 +28,7 @@
 | 6 | **JourneyStory** | **PARTIAL** | Gallery, collections, lightbox, batch upload 40 ảnh, slider trang chủ đủ; **Maps (`008`) chỉ có đầu đọc**, chưa có Admin CRUD | `tsc` PASS; `008` chủ động giữ **`DEFERRED`** trên MySQL local (`journeyPlaces()` tự fallback rỗng an toàn) |
 | 7 | **Discovery Community** | **COMPLETE** | Newsfeed, đăng bài tối đa 8 ảnh WebP, like, save, comment 2 cấp, follow, block, notifications, trash/restore | Unit tests PASS; bảng `014` (`community_blocks`, `community_privacy_settings`, ...) đã áp dụng trên local `personal_site`; `interactions.ts` vẫn chưa kiểm block; presence lưu RAM |
 | 8 | **Messenger** | **PARTIAL** | Đủ `/messages` + MiniChat dock + SSE + ảnh đính kèm + v0.5 reply/requests/hide/audio | Bảng `016` (`conversation_hidden`, `message_requests`, `messages.reply_to_message_id`) đã áp dụng trên local `personal_site`; còn hạng mục bảo mật/logic Message Requests chờ xử lý ở Phase 3 |
-| 9 | **Stranger Chat** | **BROKEN** | Đủ queue match, UI 18+, moderation rules, penalties, Admin page | Bảng `014` đã áp dụng trên local `personal_site`; còn hạng mục bảo mật moderation & lỗi report API chờ xử lý ưu tiên P0 ở Phase 3 |
+| 9 | **Stranger Chat** | **PARTIAL (P0 Remediated in Phase 3A)** | Đủ queue match, UI 18+, moderation rules, penalties, Admin page; đã hoàn tất vá P0 server-side moderation & Report API ở Phase 3A | `stranger-chat-security.test.cjs` (`10/10 PASS`) + `12/12` live QA integration PASS (port `3307`); trình duyệt E2E (`Playwright` chưa cài) là `NOT_TESTED`; còn hạng mục Admin Stranger Chat P1 ở Phase 3B |
 | 10 | **TheLiems AI** | **PARTIAL** | Đủ widget nổi toàn site, Gemini/OpenAI, RAG công khai V0.6, `/admin/ai` | `ai-assistant` & `ai-v06-knowledge` PASS; bảng `015` đã áp dụng trên local `personal_site`; còn hạng mục thực thi quota ngày & thống kê usage chờ xử lý P1 ở Phase 3 |
 | 11 | **Cyber Lab** | **PARTIAL** | Đủ kho bài viết, auth guard, Virtual IP DB (`005`), giả lập Kali Desktop + `@xterm/xterm` trên RAM trình duyệt | Tests simulator/terminal/sudo/kali-desktop PASS; **Linux microVM thật chưa triển khai** (`CYBER_LAB_PLAN.md`); giữ nguyên drift `1` user chưa có `cyber_virtual_ips` (`ensureVirtualIp()` tự cấp an toàn) |
 | 12 | **Authentication** | **COMPLETE** | Đủ Login `scrypt`, Reset password, 3 adapter email (**SMTP, Resend, Brevo**), JWT có `credentialStamp` | `auth-stage1.test.cjs` PASS; bảng `012` & `013` đã áp dụng trên local `personal_site`; local `.env.local` chưa bật mail provider |
@@ -51,11 +51,11 @@
 
 > **Quy tắc bảo mật tài liệu:** Chi tiết kỹ thuật và kế hoạch tái hiện của các lỗ hổng chưa được vá được lưu riêng trong các báo cáo kiểm toán nội bộ cục bộ (không đưa vào Git commit công khai). Bảng dưới chỉ ghi nhận mức độ ưu tiên và phạm vi khu vực cần xử lý ở Phase 3.
 
-### Nhóm ưu tiên P0 (Cần vá đầu tiên ở Phase 3)
-1. **[P0 / CRITICAL]** Stranger Chat — kiểm soát moderation phía server cần gia cố toàn diện.
-2. **[P0 / HIGH]** Stranger Chat — API báo cáo vi phạm trong phiên đang hoạt động đang trả lỗi `400`.
+### Nhóm ưu tiên P0 (ĐÃ XỬ LÝ TẠI LOCAL TRONG PHASE 3A — CHỜ COMMIT)
+1. **[P0 / RESOLVED-LOCAL]** Stranger Chat — đã gia cố moderation phía server (fail-closed) và xác thực confirmation gắn phiên/người dùng/nội dung.
+2. **[P0 / RESOLVED-LOCAL]** Stranger Chat — đã khắc phục lỗi Report API trong phiên đang hoạt động kèm kiểm tra quyền, chống trùng lặp và bảo toàn ẩn danh.
 
-### Nhóm ưu tiên P1 (Vá tiếp theo ở Phase 3)
+### Nhóm ưu tiên P1 (Còn mở — Phase 3B+)
 3. **[P1 / HIGH]** TheLiems AI — cưỡng chế hạn mức quota ngày và độ chính xác bộ đếm usage.
 4. **[P1 / HIGH]** Messenger / Message Requests — kiểm soát trạng thái chặn (block) và quyền nhắn tin theo cài đặt privacy.
 5. **[P1 / HIGH]** User Privacy — liên kết điều hướng cài đặt quyền riêng tư và thực thi nhất quán quyền xem hồ sơ.
