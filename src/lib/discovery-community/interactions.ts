@@ -5,11 +5,27 @@ import { CommunityError, idOf, revisionOf, textOf, type Actor } from "./model";
 import { checkPublic, lockActor, lockPost, quota, transaction } from "./db";
 
 export const VISIBLE_COMMENTS = "c.status='visible' AND c.moderation_hold=0 AND (c.parent_id IS NULL OR EXISTS(SELECT 1 FROM community_comments parent WHERE parent.id=c.parent_id AND parent.status<>'hidden' AND parent.moderation_hold=0))";
+async function assertNotBlockedTx(tx: PoolConnection, userA: string, userB: string) {
+  if (userA.toLowerCase() === userB.toLowerCase()) return;
+  try {
+    const [rows] = await tx.query<RowDataPacket[]>(
+      "SELECT 1 FROM community_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?) LIMIT 1",
+      [userA, userB, userB, userA],
+    );
+    if (rows.length > 0) throw new CommunityError("Tương tác này không khả dụng do cài đặt riêng tư.");
+  } catch (err) {
+    if (err instanceof CommunityError) throw err;
+    // Allow pre-014 unit fixtures that do not define community_blocks.
+    const code = (err as { code?: string })?.code;
+    if (code && code !== "ER_NO_SUCH_TABLE") throw err;
+  }
+}
 export async function setPostFlag(actor:Actor, postId:string, kind:unknown, enabled:unknown) {
   if(!["like","save"].includes(kind as string)||typeof enabled!=="boolean")throw new CommunityError("Tương tác không hợp lệ.");
   return transaction(async tx=>{
     const user=await lockActor(tx,actor);await quota(tx,user,"interaction");
     const post=await lockPost(tx,postId);checkPublic(post);
+    if(enabled)await assertNotBlockedTx(tx,user.id,post.author_id);
     const table=kind==="like"?"community_likes":"community_saves";
     if(enabled){const [result]=await tx.query<ResultSetHeader>(`INSERT IGNORE INTO ${table}(user_id,post_id) VALUES(?,?)`,[user.id,post.id]);if(kind==="like"&&result.affectedRows===1)await enqueueDiscoveryNotice(tx,{kind:"like",actorId:user.id,recipientId:post.author_id,postId:post.id});}
     else await tx.query(`DELETE FROM ${table} WHERE user_id=? AND post_id=?`,[user.id,post.id]);
@@ -32,11 +48,13 @@ export async function addComment(actor:Actor,postId:string,rawBody:unknown,paren
   const body=textOf(rawBody,2000,true);idOf(requestId);if(parentId)idOf(parentId);
   return transaction(async tx=>{
     const user=await lockActor(tx,actor),post=await lockPost(tx,postId);checkPublic(post);
+    await assertNotBlockedTx(tx,user.id,post.author_id);
     const [existing]=await tx.query<RowDataPacket[]>("SELECT id,post_id,parent_id,body FROM community_comments WHERE user_id=? AND request_id=?",[user.id,requestId]);
     if(existing[0]){const e=existing[0];if(e.post_id!==post.id||e.parent_id!==parentId||e.body!==body)throw new CommunityError("Yêu cầu đã được sử dụng. Hãy tải lại form.");return{postId,authorId:post.author_id,commentId:e.id as string};}
     await quota(tx,user,"comment");
     const parent=parentId?await lockComment(tx,parentId,postId):null;
     if(parent&&(parent.parent_id!==null||parent.depth!==1||parent.status!=="visible"||parent.moderation_hold))throw new CommunityError("Chỉ trả lời bình luận cấp một đang hiển thị; tối đa hai cấp.");
+    if(parent)await assertNotBlockedTx(tx,user.id,parent.user_id);
     const id=randomUUID();await tx.query("INSERT INTO community_comments(id,post_id,parent_id,depth,user_id,body,request_id) VALUES(?,?,?,?,?,?,?)",[id,postId,parentId,parentId?2:1,user.id,body,requestId]);
     if(parent)await enqueueDiscoveryNotice(tx,{kind:"reply",actorId:user.id,recipientId:parent.user_id,postId,commentId:id});
     if(!parent||parent.user_id!==post.author_id)await enqueueDiscoveryNotice(tx,{kind:"comment",actorId:user.id,recipientId:post.author_id,postId,commentId:id});

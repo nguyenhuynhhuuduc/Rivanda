@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { pool } from "@/lib/db";
 import { idOf, textOf } from "@/lib/discovery-community/model";
 import { randomUUID } from "node:crypto";
@@ -9,13 +10,13 @@ import { logActivity } from "@/lib/activity";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 
-async function admin() {
+async function moderatorOrAdmin() {
   const user = await getCurrentUser();
-  return user?.role === "admin" ? user : null;
+  return user && can(user.role, "report.handle") ? user : null;
 }
 
 export async function GET() {
-  const user = await admin();
+  const user = await moderatorOrAdmin();
   if (!user) return Response.json({ error: "Không có quyền." }, { status: 403, headers });
   const [reports] = await pool.query<RowDataPacket[]>(
     `SELECT r.id, r.session_id, r.message_id, r.reason, r.description, r.status, r.created_at,
@@ -45,11 +46,12 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const user = await admin();
+  const user = await moderatorOrAdmin();
   if (!user) return Response.json({ error: "Không có quyền." }, { status: 403, headers });
   let body: { action?: unknown; reportId?: unknown; decision?: unknown; note?: unknown; penaltyMinutes?: unknown; phrase?: unknown; ruleAction?: unknown; languageCode?: unknown; severity?: unknown; ruleId?: unknown; enabled?: unknown; penaltyId?: unknown };
   try { body = (await request.json()) as typeof body; } catch { return Response.json({ error: "Dữ liệu không hợp lệ." }, { status: 400, headers }); }
   if (body.action === "rule_upsert") {
+    if (!can(user.role, "settings.manage")) return Response.json({ error: "Chỉ quản trị viên mới được chỉnh sửa quy tắc." }, { status: 403, headers });
     const phrase = textOf(body.phrase, 120, true);
     const action = String(body.ruleAction ?? "warn");
     if (!phrase || !["warn", "block", "escalate"].includes(action)) return Response.json({ error: "Quy tắc không hợp lệ." }, { status: 400, headers });
@@ -57,6 +59,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: true }, { headers });
   }
   if (body.action === "rule_toggle") {
+    if (!can(user.role, "settings.manage")) return Response.json({ error: "Chỉ quản trị viên mới được chỉnh sửa quy tắc." }, { status: 403, headers });
     if (typeof body.ruleId !== "string" || typeof body.enabled !== "boolean") return Response.json({ error: "Quy tắc không hợp lệ." }, { status: 400, headers });
     await pool.query("UPDATE stranger_chat_moderation_rules SET enabled=? WHERE id=?", [body.enabled ? 1 : 0, idOf(body.ruleId)]);
     return Response.json({ ok: true }, { headers });
@@ -75,10 +78,14 @@ export async function POST(request: Request) {
   if (!(["dismiss", "review", "action", "penalize"] as string[]).includes(decision)) return Response.json({ error: "Quyết định không hợp lệ." }, { status: 400, headers });
   const note = body.note ? textOf(body.note, 500, true) : null;
   const conn = await pool.getConnection();
+  let committed = false;
   try {
     await conn.beginTransaction();
     const [rows] = await conn.query<RowDataPacket[]>("SELECT reporter_user_id, session_id, status FROM stranger_chat_reports WHERE id=? FOR UPDATE", [reportId]);
-    if (!rows[0] || rows[0].status !== "open") return Response.json({ error: "Báo cáo không còn chờ xử lý." }, { status: 409, headers });
+    if (!rows[0] || rows[0].status !== "open") {
+      await conn.rollback();
+      return Response.json({ error: "Báo cáo không còn chờ xử lý." }, { status: 409, headers });
+    }
     const status = decision === "dismiss" ? "dismissed" : decision === "review" ? "reviewed" : "actioned";
     await conn.query("UPDATE stranger_chat_reports SET status=?, handled_by=?, handled_at=CURRENT_TIMESTAMP(6) WHERE id=?", [status, user.id, reportId]);
     if (decision === "penalize") {
@@ -88,7 +95,14 @@ export async function POST(request: Request) {
       if (target) await conn.query("INSERT INTO stranger_chat_penalties (id,user_id,reason,expires_at,created_by) VALUES (?,?,?,DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL ? MINUTE),?)", [randomUUID(), target, note || "Vi phạm quy tắc Stranger Chat", minutes, user.id]);
     }
     await conn.commit();
+    committed = true;
     return Response.json({ ok: true }, { headers });
-  } catch (error) { await conn.rollback(); console.error("[admin-stranger-chat] decision_failed", { code: error instanceof Error ? error.name : "unknown" }); return Response.json({ error: "Không thể xử lý báo cáo lúc này." }, { status: 503, headers }); }
-  finally { conn.release(); }
+  } catch (error) {
+    if (!committed) await conn.rollback().catch(() => {});
+    console.error("[admin-stranger-chat] decision_failed", { code: error instanceof Error ? error.name : "unknown" });
+    return Response.json({ error: "Không thể xử lý báo cáo lúc này." }, { status: 503, headers });
+  } finally {
+    if (!committed) await conn.rollback().catch(() => {});
+    conn.release();
+  }
 }

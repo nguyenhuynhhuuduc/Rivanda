@@ -8,7 +8,8 @@ import { displayName, findUserById, type Role } from "./users";
 import { createSessionRecord, newSessionId, revokeSession, sessionRegistryEnabled, validateSessionRecord, type SessionAuthMethod } from "./session-registry";
 import { runtimeCookieName } from "./runtime";
 
-const COOKIE = runtimeCookieName("session");
+export const SESSION_COOKIE = runtimeCookieName("session");
+const COOKIE = SESSION_COOKIE;
 const MAX_AGE = 60 * 60 * 24 * 7; // 7 ngày
 
 export type SessionUser = {

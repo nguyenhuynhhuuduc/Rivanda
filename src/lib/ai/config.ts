@@ -84,7 +84,18 @@ export function clearAiConfigCache(): void { cachedDatabaseConfig = null; }
 
 export async function aiUsageStats(): Promise<{ available: boolean; attempts: number; successes: number }> {
   try {
-    const [rows] = await pool.query<RowDataPacket[]>("SELECT COALESCE(SUM(request_count),0) AS attempts, COALESCE(SUM(success_count),0) AS successes FROM ai_usage_buckets WHERE bucket_date=UTC_DATE()");
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT
+         CASE WHEN SUM(CASE WHEN subject_kind='system' THEN 1 ELSE 0 END) > 0
+           THEN COALESCE(SUM(CASE WHEN subject_kind='system' THEN request_count ELSE 0 END), 0)
+           ELSE COALESCE(SUM(CASE WHEN subject_kind<>'system' THEN request_count ELSE 0 END), 0)
+         END AS attempts,
+         CASE WHEN SUM(CASE WHEN subject_kind='system' THEN 1 ELSE 0 END) > 0
+           THEN COALESCE(SUM(CASE WHEN subject_kind='system' THEN success_count ELSE 0 END), 0)
+           ELSE COALESCE(SUM(CASE WHEN subject_kind<>'system' THEN success_count ELSE 0 END), 0)
+         END AS successes
+       FROM ai_usage_buckets WHERE bucket_date=UTC_DATE()`,
+    );
     return { available: true, attempts: Number(rows[0]?.attempts ?? 0), successes: Number(rows[0]?.successes ?? 0) };
   } catch { return { available: false, attempts: 0, successes: 0 }; }
 }

@@ -26,8 +26,10 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
     listUserActivity(user.id, 12).catch(() => []),
   ]);
   const hasPassword = !!db?.passwordHash;
-  const googleStartCsrf = currentSession ? oauthStartCsrfToken(currentSession, "google", hasPassword ? "link" : "password_initialize") : "";
-  const facebookStartCsrf = currentSession ? oauthStartCsrfToken(currentSession, "facebook", hasPassword ? "link" : "password_initialize") : "";
+  const googleLinkCsrf = currentSession ? oauthStartCsrfToken(currentSession, "google", "link") : "";
+  const facebookLinkCsrf = currentSession ? oauthStartCsrfToken(currentSession, "facebook", "link") : "";
+  const googleUnlinkReauthCsrf = currentSession ? oauthStartCsrfToken(currentSession, "google", "oauth_unlink") : "";
+  const facebookUnlinkReauthCsrf = currentSession ? oauthStartCsrfToken(currentSession, "facebook", "oauth_unlink") : "";
   const googlePasswordCsrf = currentSession ? oauthStartCsrfToken(currentSession, "google", "password_initialize") : "";
   const facebookPasswordCsrf = currentSession ? oauthStartCsrfToken(currentSession, "facebook", "password_initialize") : "";
   return (
@@ -55,11 +57,11 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
             const linked = providers.includes(provider);
             return <div key={provider} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-4">
               <span className="text-sm font-medium">{label}{linked ? ` · ${tr(language,"Đã liên kết","Linked")}` : ""}</span>
-              {!linked && <form method="post" action={`/api/auth/${provider}/start`}><input type="hidden" name="csrf" value={provider === "google" ? googleStartCsrf : facebookStartCsrf} />
+              {!linked && <form method="post" action={`/api/auth/${provider}/start`}><input type="hidden" name="csrf" value={provider === "google" ? googleLinkCsrf : facebookLinkCsrf} />
                 <button className={`${btnPrimary} disabled:cursor-not-allowed disabled:opacity-50`} disabled={!isConfigured(provider)}>{tr(language,"Liên kết","Link")} {label}</button>
                 {!isConfigured(provider) && <p className="mt-2 text-xs text-muted">{tr(language,"Chưa được cấu hình.","Not configured.")}</p>}
               </form>}
-              {linked && <div className="flex flex-wrap gap-2">{hasPassword ? <form action={unlinkOAuthAction.bind(null, provider)}><input type="password" name="current" aria-label={tr(language,"Mật khẩu hiện tại","Current password")} placeholder={tr(language,"Mật khẩu hiện tại","Current password")} className="rounded-md border border-line bg-transparent px-3 py-2 text-xs" required /><button className="rounded-md border border-line px-3 py-2 text-xs">{tr(language,"Hủy liên kết","Unlink")}</button></form> : <><form method="post" action={`/api/auth/${provider}/start?reauth=1`}><button className="rounded-md border border-line px-3 py-2 text-xs">{tr(language,"Xác thực lại","Re-authenticate")}</button></form>{sp.linked === "1" || sp.reauth === "1" ? <form action={unlinkOAuthAction.bind(null, provider)}><button className="rounded-md border border-line px-3 py-2 text-xs">{tr(language,"Hủy liên kết","Unlink")}</button></form> : null}</>}</div>}
+              {linked && <div className="flex flex-wrap gap-2">{hasPassword ? <form action={unlinkOAuthAction.bind(null, provider)}><input type="password" name="current" aria-label={tr(language,"Mật khẩu hiện tại","Current password")} placeholder={tr(language,"Mật khẩu hiện tại","Current password")} className="rounded-md border border-line bg-transparent px-3 py-2 text-xs" required /><button className="rounded-md border border-line px-3 py-2 text-xs">{tr(language,"Hủy liên kết","Unlink")}</button></form> : <><form method="post" action={`/api/auth/${provider}/start?reauth=1`}><input type="hidden" name="csrf" value={provider === "google" ? googleUnlinkReauthCsrf : facebookUnlinkReauthCsrf} /><button className="rounded-md border border-line px-3 py-2 text-xs">{tr(language,"Xác thực lại","Re-authenticate")}</button></form>{sp.linked === "1" || sp.reauth === "1" ? <form action={unlinkOAuthAction.bind(null, provider)}><button className="rounded-md border border-line px-3 py-2 text-xs">{tr(language,"Hủy liên kết","Unlink")}</button></form> : null}</>}</div>}
             </div>;
           })}
         </div>

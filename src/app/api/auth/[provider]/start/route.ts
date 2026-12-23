@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentSessionId, getCurrentUser } from "@/lib/auth";
+import { getCurrentSessionId, getCurrentUser, SESSION_COOKIE } from "@/lib/auth";
 import { appUrl, authorizeUrl, isConfigured, isProvider } from "@/lib/oauth";
 import { createOAuthFlow, OAUTH_COOKIE, oauthCookieOptions, verifyOAuthStartCsrfToken, type OAuthStartPurpose } from "@/lib/oauth-state";
 import { safeNext } from "@/lib/url";
@@ -96,7 +96,7 @@ async function start(req: NextRequest, ctx: { params: Promise<{ provider: string
   if (linking && !user) return NextResponse.redirect(new URL("/login?next=%2Faccount%2Fsecurity", appUrl()), 303);
   if (!linking && user) return NextResponse.redirect(new URL(next, appUrl()));
   const jar = await cookies();
-  const session = jar.get("session")?.value;
+  const session = jar.get(SESSION_COOKIE)?.value;
   if (linking && !session) {
     startDiagnostic(diagnosticId, provider, "session_guard", "SESSION_COOKIE_MISSING");
     return new Response("Forbidden", { status: 403 });

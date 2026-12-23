@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { randomUUID } from "node:crypto";
-import { createSession, getCurrentUser } from "@/lib/auth";
+import { createSession, getCurrentUser, SESSION_COOKIE } from "@/lib/auth";
 import { appUrl, fetchProfile, isConfigured, isProvider } from "@/lib/oauth";
 import { consumeOAuthFlowToken, OAUTH_COOKIE, readOAuthFlowDetailed, sessionFingerprint } from "@/lib/oauth-state";
 import { authPersistenceEnabled, consumePersistentOAuthFlow } from "@/lib/auth-persistence";
@@ -63,7 +63,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
     return fail("provider_unavailable", flow.next, linking);
   }
   const user = await getCurrentUser();
-  if (linking && (!user || user.id !== flow.userId || sessionFingerprint(jar.get("session")?.value ?? "") !== flow.sessionHash)) {
+  if (linking && (!user || user.id !== flow.userId || sessionFingerprint(jar.get(SESSION_COOKIE)?.value ?? "") !== flow.sessionHash)) {
     diagnostic(correlationId, "session_binding", "SESSION_BINDING_FAILED");
     jar.delete(OAUTH_COOKIE);
     return fail("link_session_changed", "/account/security");

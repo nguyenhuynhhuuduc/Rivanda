@@ -5,8 +5,9 @@
   - `D:\personal-site` — thư mục **DUY NHẤT** để phát triển và chỉnh sửa source code (Source of Truth chính thức).
   - `D:\TheLiems-Backups` — kho sao lưu duy nhất (DB, Media và Source backups tại `D:\TheLiems-Backups\source-backups\`), chỉ phục vụ sao lưu, kiểm chứng và khôi phục.
 - **Phiên bản ứng dụng:** TheLiems Public Beta `v0.5–v0.6` (`package.json` version `0.1.0`, Next.js `16.4.5`, React `19.3.1`, Node `v24.14.1`)
-- **Branch đang dùng:** `demo-v0.1` (khớp 100% với `origin/demo-v0.1`; nhánh `main` tụt sau 33 commit từ 20/11/2026)
-- **Commit HEAD:** `ecc29223c2c6b78e3bd1fadeda18f48490e80658` (*"fix: align Stranger Chat policy in AI knowledge"*, 06/12/2026 21:51 +07:00)
+- **Branch đang dùng:** `main` (đã fast-forward khớp `demo-v0.1` tại `361858b` với **0 conflict**, chuẩn bị dùng làm nhánh deploy chính thức về sau; chưa push lên `origin/main` và chưa xóa `demo-v0.1`)
+- **Commit HEAD:** `361858bc1f90e3f76278b6bd446180a17a176429` (*"push code"* — gồm toàn bộ bản deploy `theliems.blog` `ecc2922` + Local-First foundation `fd9456a` + bản vá Stranger Chat Phase 3A)
+- **Website local chính thức:** `http://localhost:3000` (bản đối chiếu `http://localhost:3100` đang giữ song song chờ chủ dự án xác nhận)
 
 ---
 
@@ -51,16 +52,14 @@
 
 > **Quy tắc bảo mật tài liệu:** Chi tiết kỹ thuật và kế hoạch tái hiện của các lỗ hổng chưa được vá được lưu riêng trong các báo cáo kiểm toán nội bộ cục bộ (không đưa vào Git commit công khai). Bảng dưới chỉ ghi nhận mức độ ưu tiên và phạm vi khu vực cần xử lý ở Phase 3.
 
-### Nhóm ưu tiên P0 (ĐÃ XỬ LÝ TẠI LOCAL TRONG PHASE 3A — CHỜ COMMIT)
-1. **[P0 / RESOLVED-LOCAL]** Stranger Chat — đã gia cố moderation phía server (fail-closed) và xác thực confirmation gắn phiên/người dùng/nội dung.
-2. **[P0 / RESOLVED-LOCAL]** Stranger Chat — đã khắc phục lỗi Report API trong phiên đang hoạt động kèm kiểm tra quyền, chống trùng lặp và bảo toàn ẩn danh.
-
-### Nhóm ưu tiên P1 (Còn mở — Phase 3B+)
-3. **[P1 / HIGH]** TheLiems AI — cưỡng chế hạn mức quota ngày và độ chính xác bộ đếm usage.
-4. **[P1 / HIGH]** Messenger / Message Requests — kiểm soát trạng thái chặn (block) và quyền nhắn tin theo cài đặt privacy.
-5. **[P1 / HIGH]** User Privacy — liên kết điều hướng cài đặt quyền riêng tư và thực thi nhất quán quyền xem hồ sơ.
-6. **[P1 / MEDIUM]** OAuth & Account Security — đồng bộ cookie namespace theo runtime và bảo vệ CSRF.
-7. **[P1 / MEDIUM]** Admin Stranger Chat — phân quyền Moderator và bảo đảm rollback/giải phóng transaction khi lỗi.
+### Nhóm ưu tiên P0 & P1 (ĐÃ XỬ LÝ TẠI LOCAL — 23/12/2026)
+1. **[P0 / RESOLVED]** Stranger Chat — đã gia cố moderation phía server (fail-closed) và xác thực confirmation gắn phiên/người dùng/nội dung.
+2. **[P0 / RESOLVED]** Stranger Chat — đã khắc phục lỗi Report API trong phiên đang hoạt động kèm kiểm tra quyền, chống trùng lặp và bảo toàn ẩn danh.
+3. **[P1 / RESOLVED]** TheLiems AI — đã sửa cưỡng chế hạn mức quota cá nhân/hệ thống theo `success_count` & `ATTEMPT_MULTIPLIER` trong transaction `FOR UPDATE` (`src/lib/ai/rate-limit.ts`) và khắc phục lỗi nhân đôi tổng thống kê trong `aiUsageStats()` (`src/lib/ai/config.ts`).
+4. **[P1 / RESOLVED]** Messenger / Message Requests — `respondMessageRequest(..., "block")` ghi đồng thời vào `community_blocks` + gỡ follow trong cùng transaction; `sendMessageRequest()` không còn reset `'blocked'` về `'pending'`; `getOrCreateDirectConversation()` hỗ trợ đúng cài đặt `allowMessages="followers"`.
+5. **[P1 / RESOLVED]** User Privacy — bổ sung điều hướng `/account/privacy` vào sidebar `/account`; thực thi `canViewProfile()` cho `public`/`members`/`private` và block trên `/profile/[id]`; bổ sung kiểm tra `community_blocks` trong `src/lib/discovery-community/interactions.ts`.
+6. **[P1 / RESOLVED]** OAuth & Account Security — chuẩn hóa `SESSION_COOKIE` theo runtime tại OAuth `start`/`callback`; tách đúng CSRF token `"link"` và `"oauth_unlink"` kèm trường ẩn `csrf` trên `/account/security`.
+7. **[P1 / RESOLVED]** Admin Stranger Chat — cho phép Moderator có quyền `report.handle` xử lý báo cáo (giữ chỉnh sửa quy tắc hệ thống cho `settings.manage`) và đảm bảo `conn.rollback()` ở mọi nhánh thoát kể cả `409`.
 
 ### Nhóm ưu tiên P2 (Vận hành, vệ sinh dữ liệu & kiểm thử)
 8. **[P2]** Quản lý file SQL plaintext cũ tại gốc workspace (mã hóa & chuyển về `D:\TheLiems-Backups` sau khi chủ dự án duyệt).
@@ -70,16 +69,14 @@
 
 ---
 
-## 3. TRẠNG THÁI DATABASE LOCAL, DEPLOYMENT & BACKUP (CẬP NHẬT PHASE 2C — 23/12/2026)
+## 3. TRẠNG THÁI DATABASE LOCAL, DEPLOYMENT & BACKUP (CẬP NHẬT FINAL LOCAL UNIFICATION — 23/12/2026)
 
-### Local MySQL Main Database (`127.0.0.1:3306 / personal_site`) — **READY (`79` BẢNG)**
-- **Engine / Version:** MySQL `8.0.46` (`utf8mb4` / `utf8mb4_unicode_ci`, `79/79` bảng `InnoDB`).
-- **Migration đã áp dụng (`012–016` PASS trong Phase 2C):** `001–007`, `009–011`, **`012`**, **`013`**, **`014`**, **`015`**, **`016`**.
-- **Chỉ số thực tế sau Phase 2C (100% parity với QA):** `79` tables (`+24`), `565` columns (`+187`), `222` distinct indexes (`360` rows), `108` distinct FKs (`112` rows, `+36`), `67` CHECK constraints (`+32`), `11` dòng `schema_migrations` (`+5`), `6/6` singleton schema markers (gồm `auth_persistence_schema_state(1,12,2)` và `auth_session_security_schema_state(1,13,1)`).
-- **Bảo toàn dữ liệu cũ:** `54/54` bảng dữ liệu tiền-migration khớp 100% SHA-256 content fingerprint & số dòng (`0` sai lệch, `0` orphan).
-- **Migration hoãn:** `008_journeystory_maps.sql` tiếp tục **`DEFERRED`** (chưa áp dụng).
-- **3 Drift chủ động giữ nguyên để xử lý riêng ở giai đoạn sau:** (A) `home_settings` dùng `utf8mb4_0900_ai_ci`, (B) `1/3` user chưa có `cyber_virtual_ips` (`next_slot=4`), (C) thiếu `4` dòng lịch sử `schema_migrations` cho `006, 009, 010, 011`.
-- **Kết quả kiểm thử Phase 2C:** `tsc --noEmit --incremental false` **PASS (`0` lỗi)**; `29` file unit/migration tests **`168/168 PASS`**; localhost probe `20/20` route (`127.0.0.1:3099` -> `personal_site:3306`, dịch vụ ngoài tắt) **`0` lỗi DB / `0` HTTP 500** (`0` dữ liệu test ghi vào DB chính).
+### Local MySQL Main Database (`127.0.0.1:3306 / personal_site`) — **READY (`83` BẢNG — THỐNG NHẤT TỪ RAILWAY V0.5 + MIG 016)**
+- **Engine / Version:** MySQL `8.0.46` (`utf8mb4` / `utf8mb4_unicode_ci`).
+- **Schema & Dữ liệu sau Final Local Unification (23/12/2026):** Restore trực tiếp từ bản backup Railway `v0.5` (`06/12/2026`, không có tài khoản QA tổng hợp) + áp dụng `016_messenger_enhancements.sql` → **`83` bảng**, **`16` bản ghi `schema_migrations`** (gồm `001`–`016`, có cả `008`), **`6` user Railway thật**, **`160` ảnh**, **`17` bài viết**, **`12` chuyến đi**, **`28` tin nhắn**, **`24` thông báo**, **`13` phiên đăng nhập**, **`2` `ai_usage_buckets`**.
+- **Cấu hình `.env.local` (gitignored):** Chỉ kết nối `127.0.0.1:3306 / personal_site`; bật `PUBLIC_BETA=true`, `AUTH_PERSISTENCE=mysql`, `AUTH_SESSION_REGISTRY=mysql` với HMAC & session secrets riêng cho local; đồng bộ Google OAuth (`http://localhost:3000/api/auth/google/callback`) và TheLiems AI (`AI_ENABLED=true`, `AI_PROVIDER=gemini`, `AI_MODEL=gemini-3.5-flash-lite`, `GEMINI_API_KEY` — cần chủ dự án xác minh trạng thái Free Tier trên Google AI Studio trước khi chat); Email giữ tắt trên local (bản gốc Brevo/Resend được bảo toàn trong backup mã hóa).
+- **Backup trước hợp nhất:** `D:\TheLiems-Backups\pre-final-unification\snapshot-20261223-222047\` (`11/11` SHA-256 PASS, bảo toàn DB `3306` cũ, DB `3309`, `.env.local` cũ và 2 file media gốc trước khi cập nhật).
+- **Kiểm chứng TypeScript:** `tsc --noEmit --incremental false` **PASS (`0` lỗi)**.
 
 ### Định hướng Deployment & Trạng thái Railway
 - **Định hướng mới (chính thức từ Phase 2C):**

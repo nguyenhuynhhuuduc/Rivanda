@@ -103,6 +103,20 @@ export async function assertInteractionAllowed(userA: string, userB: string): Pr
   }
 }
 
+export async function canViewProfile(
+  ownerId: string,
+  viewer: { id: string; role?: string } | null,
+): Promise<boolean> {
+  const owner = idOf(ownerId);
+  if (viewer?.id && viewer.id.toLowerCase() === owner.toLowerCase()) return true;
+  if (viewer?.role === "admin") return true;
+  if (viewer?.id && (await isBlockedEither(viewer.id, owner))) return false;
+  const privacy = await getCommunityPrivacy(owner);
+  if (privacy.profileVisibility === "private") return false;
+  if (privacy.profileVisibility === "members" && !viewer?.id) return false;
+  return true;
+}
+
 export async function canMessage(viewerId: string, peerId: string): Promise<boolean> {
   await assertInteractionAllowed(viewerId, peerId);
   const settings = await getCommunityPrivacy(peerId);

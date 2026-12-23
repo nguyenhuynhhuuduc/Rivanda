@@ -54,9 +54,9 @@ function reserveMemory(key: string, roleInput: AiRole | boolean, limits: AiQuota
   const systemLimit = finiteLimit(limits.system);
   const subjectLimit = personalLimit(role, limits);
   const system = systemBuckets.get(day)?.day === day ? systemBuckets.get(day)! : newBucket(day);
-  if (systemLimit !== null && system.attempts >= systemLimit * ATTEMPT_MULTIPLIER) return { ok: false, remaining: 0, reason: "system" };
+  if (systemLimit !== null && (system.successes >= systemLimit || system.attempts >= systemLimit * ATTEMPT_MULTIPLIER)) return { ok: false, remaining: 0, reason: "system" };
   const subject = buckets.get(key)?.day === day ? buckets.get(key)! : newBucket(day);
-  if (subjectLimit !== null && subject.attempts >= subjectLimit * ATTEMPT_MULTIPLIER) return { ok: false, remaining: 0, reason: "personal" };
+  if (subjectLimit !== null && (subject.successes >= subjectLimit || subject.attempts >= subjectLimit * ATTEMPT_MULTIPLIER)) return { ok: false, remaining: 0, reason: "personal" };
   system.attempts += 1;
   systemBuckets.set(day, system);
   subject.attempts += 1;
@@ -77,15 +77,25 @@ function recordMemorySuccess(key: string, roleInput: AiRole | boolean, limits: A
   return subjectLimit === null ? null : Math.max(0, subjectLimit - Math.min(subjectLimit, subject.successes));
 }
 
-async function upsertAttempt(connection: import("mysql2/promise").PoolConnection, day: string, subjectKey: string, kind: "guest" | "member" | "admin" | "system", attemptLimit: number): Promise<number> {
+async function lockBucket(
+  connection: import("mysql2/promise").PoolConnection,
+  day: string,
+  subjectKey: string,
+  kind: "guest" | "member" | "admin" | "system",
+): Promise<{ attempts: number; successes: number }> {
   await connection.execute(
-    `INSERT INTO ai_usage_buckets (bucket_date, subject_key, subject_kind, request_count, success_count)
-     VALUES (?, ?, ?, 1, 0)
-     ON DUPLICATE KEY UPDATE request_count=IF(request_count < ?, request_count+1, request_count)`,
-    [day, subjectKey, kind, attemptLimit],
+    `INSERT IGNORE INTO ai_usage_buckets (bucket_date, subject_key, subject_kind, request_count, success_count)
+     VALUES (?, ?, ?, 0, 0)`,
+    [day, subjectKey, kind],
   );
-  const [rows] = await connection.query<RowDataPacket[]>("SELECT request_count FROM ai_usage_buckets WHERE bucket_date=? AND subject_key=? FOR UPDATE", [day, subjectKey]);
-  return Number(rows[0]?.request_count ?? 0);
+  const [rows] = await connection.query<RowDataPacket[]>(
+    "SELECT request_count, success_count FROM ai_usage_buckets WHERE bucket_date=? AND subject_key=? FOR UPDATE",
+    [day, subjectKey],
+  );
+  return {
+    attempts: Number(rows[0]?.request_count ?? 0),
+    successes: Number(rows[0]?.success_count ?? 0),
+  };
 }
 
 export async function reserveAiRequest(key: string, roleInput: AiRole | boolean, limits: AiQuotaLimits): Promise<QuotaResult> {
@@ -102,18 +112,25 @@ export async function reserveAiRequest(key: string, roleInput: AiRole | boolean,
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    let subjectAttempts = 0;
-    if (subjectLimit !== null) subjectAttempts = await upsertAttempt(connection, day, subjectKey, role, subjectLimit * ATTEMPT_MULTIPLIER);
-    let systemAttempts = 0;
-    if (systemLimit !== null) systemAttempts = await upsertAttempt(connection, day, "__system__", "system", systemLimit * ATTEMPT_MULTIPLIER);
-    const [rows] = subjectLimit !== null
-      ? await connection.query<RowDataPacket[]>("SELECT success_count FROM ai_usage_buckets WHERE bucket_date=? AND subject_key=? FOR UPDATE", [day, subjectKey])
-      : [[] as RowDataPacket[]];
-    const successes = Number(rows[0]?.success_count ?? 0);
+    // Lock system bucket before subject bucket in a consistent order to avoid deadlocks.
+    const systemRow = systemLimit !== null ? await lockBucket(connection, day, "__system__", "system") : null;
+    const subjectRow = subjectLimit !== null ? await lockBucket(connection, day, subjectKey, role) : null;
+    if (systemLimit !== null && systemRow && (systemRow.successes >= systemLimit || systemRow.attempts >= systemLimit * ATTEMPT_MULTIPLIER)) {
+      await connection.commit();
+      return { ok: false, remaining: 0, reason: "system" };
+    }
+    if (subjectLimit !== null && subjectRow && (subjectRow.successes >= subjectLimit || subjectRow.attempts >= subjectLimit * ATTEMPT_MULTIPLIER)) {
+      await connection.commit();
+      return { ok: false, remaining: 0, reason: "personal" };
+    }
+    if (systemLimit !== null) {
+      await connection.execute("UPDATE ai_usage_buckets SET request_count = request_count + 1 WHERE bucket_date=? AND subject_key='__system__'", [day]);
+    }
+    if (subjectLimit !== null) {
+      await connection.execute("UPDATE ai_usage_buckets SET request_count = request_count + 1 WHERE bucket_date=? AND subject_key=?", [day, subjectKey]);
+    }
     await connection.commit();
-    if (systemLimit !== null && systemAttempts > systemLimit * ATTEMPT_MULTIPLIER) return { ok: false, remaining: 0, reason: "system" };
-    if (subjectLimit !== null && subjectAttempts > subjectLimit * ATTEMPT_MULTIPLIER) return { ok: false, remaining: 0, reason: "personal" };
-    return { ok: true, remaining: subjectLimit === null ? null : Math.max(0, subjectLimit - successes) };
+    return { ok: true, remaining: subjectLimit === null ? null : Math.max(0, subjectLimit - (subjectRow?.successes ?? 0)) };
   } catch {
     await connection.rollback().catch(() => {});
     return { ok: false, remaining: 0, reason: "system" };

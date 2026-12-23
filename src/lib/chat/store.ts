@@ -116,17 +116,12 @@ export async function getOrCreateDirectConversation(
     throw new ChatError("Không thể tạo cuộc trò chuyện với chính mình.", 400);
   }
 
-  const mutual = await isMutualFollow(viewer, peer);
+  await assertInteractionAllowed(viewer, peer);
   const [accepted] = (await messengerEnhancementsReady())
     ? await pool.query<RowDataPacket[]>(`SELECT id FROM message_requests WHERE status='accepted' AND ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)) LIMIT 1`, [viewer, peer, peer, viewer])
     : [[] as RowDataPacket[]];
-  if (!mutual && accepted.length === 0) {
-    throw new ChatError(
-      "Chỉ có thể bắt đầu trò chuyện khi hai tài khoản đã follow nhau hai chiều.",
-      403,
-    );
-  }
-  if (!(await canMessage(viewer, peer)) && accepted.length === 0) {
+  const allowedByPrivacy = await canMessage(viewer, peer);
+  if (!allowedByPrivacy && accepted.length === 0) {
     throw new ChatError("Tài khoản này không nhận tin nhắn theo cài đặt riêng tư.", 403);
   }
 
@@ -772,15 +767,21 @@ export async function sendMessageRequest(senderId: string, recipientId: string):
   const sender = idOf(senderId), recipient = idOf(recipientId);
   if (sender.toLowerCase() === recipient.toLowerCase()) throw new ChatError("Không thể gửi yêu cầu cho chính mình.", 400);
   await assertInteractionAllowed(sender, recipient);
-  if (await isMutualFollow(sender, recipient)) throw new ChatError("Hai bạn đã có thể nhắn tin trực tiếp.", 409);
+  const [blockedReq] = await pool.query<RowDataPacket[]>(
+    `SELECT status FROM message_requests WHERE ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)) AND status='blocked' LIMIT 1`,
+    [sender, recipient, recipient, sender],
+  );
+  if (blockedReq.length > 0) throw new ChatError("Tương tác này không khả dụng do cài đặt riêng tư.", 403);
+  if (await canMessage(sender, recipient)) throw new ChatError("Hai bạn đã có thể nhắn tin trực tiếp.", 409);
   if ((await getCommunityPrivacy(recipient)).allowMessages === "nobody") throw new ChatError("Tài khoản này không nhận yêu cầu tin nhắn.", 403);
   if ((await communityPrivacySchemaReady()) && !(await reserveChatRate(sender, "message_request", 10, 3600))) throw new ChatError("Bạn gửi quá nhiều yêu cầu. Hãy thử lại sau.", 429);
   const id = randomUUID();
   try {
-    await pool.query(`INSERT INTO message_requests (id,sender_id,recipient_id,status) VALUES (?,?,?,'pending') ON DUPLICATE KEY UPDATE status=IF(status IN ('declined','blocked'), 'pending', status), updated_at=NOW(6), responded_at=NULL`, [id, sender, recipient]);
+    await pool.query(`INSERT INTO message_requests (id,sender_id,recipient_id,status) VALUES (?,?,?,'pending') ON DUPLICATE KEY UPDATE status=IF(status = 'declined', 'pending', status), updated_at=NOW(6), responded_at=IF(status = 'declined', NULL, responded_at)`, [id, sender, recipient]);
   } catch (e) { if (!isDuplicateError(e)) throw e; }
   const [rows] = await pool.query<RowDataPacket[]>(`SELECT r.id,r.sender_id,r.status,r.created_at,u.first_name,u.last_name,u.avatar_url FROM message_requests r JOIN users u ON u.id=r.sender_id WHERE r.sender_id=? AND r.recipient_id=? LIMIT 1`, [sender, recipient]);
   if (!rows[0]) throw new ChatError("Không thể tạo yêu cầu tin nhắn.", 503);
+  if (rows[0].status === "blocked") throw new ChatError("Tương tác này không khả dụng do cài đặt riêng tư.", 403);
   return mapRequest(rows[0]);
 }
 
@@ -794,6 +795,10 @@ export async function respondMessageRequest(viewerId: string, requestId: string,
     const sender = String(rows[0].sender_id);
     if (action !== "accept") {
       await conn.query(`UPDATE message_requests SET status=?, responded_at=NOW(6) WHERE id=?`, [action === "block" ? "blocked" : "declined", id]);
+      if (action === "block") {
+        await conn.query(`INSERT IGNORE INTO community_blocks (blocker_id, blocked_id) VALUES (?, ?)`, [viewer, sender]);
+        await conn.query(`DELETE FROM follows WHERE (follower_id = ? AND followed_id = ?) OR (follower_id = ? AND followed_id = ?)`, [viewer, sender, sender, viewer]);
+      }
       await conn.commit();
       return {};
     }

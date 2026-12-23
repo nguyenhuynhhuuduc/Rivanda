@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { unreadCount } from "@/lib/notifications";
 import { getLanguage } from "@/lib/i18n-server";
-import { t } from "@/lib/i18n";
+import { t, tr } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +24,7 @@ export default async function AccountLayout({ children }: { children: React.Reac
     { href: "/account/comments", label: t(language, "account.comments") },
     { href: "/account/notifications", label: unread ? `${t(language, "account.notifications")} (${unread})` : t(language, "account.notifications") },
     ...(can(user.role, "content.submit") ? [{ href: "/account/content", label: t(language, "account.content") }] : []),
+    { href: "/account/privacy", label: tr(language, "Quyền riêng tư", "Privacy") },
     { href: "/account/security", label: t(language, "account.security") },
   ];
   return (

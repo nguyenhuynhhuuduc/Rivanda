@@ -24,14 +24,14 @@ Quy trình phát triển bắt buộc: **`LOCAL -> TEST -> COMMIT -> GITHUB -> R
    - **Dừng và chờ người dùng xác nhận trước khi commit.**
 6. **Chỉ push GitHub sau khi người dùng phê duyệt rõ ràng.**
 7. **Chỉ deploy Railway sau khi người dùng phê duyệt rõ ràng.**
-8. **Kiểm soát Railway auto-deploy:** Service `sincere-celebration` hiện gắn auto-deploy theo nhánh `demo-v0.1`. Trước khi push phải **cảnh báo rõ rằng `git push` có thể kích hoạt deploy Railway**; không push nếu chưa được phê duyệt cả deployment; đề xuất cơ chế deployment có kiểm soát khi cần và không tự ý thay đổi cấu hình Railway.
+8. **Kiểm soát Railway auto-deploy:** Service `sincere-celebration` hiện gắn auto-deploy theo nhánh `demo-v0.1` (định hướng tiếp theo là chuẩn hóa deploy từ nhánh `main` sau khi chủ dự án phê duyệt). Trước khi push phải **cảnh báo rõ rằng `git push` có thể kích hoạt deploy**; không push nếu chưa được phê duyệt cả deployment; đề xuất cơ chế deployment có kiểm soát khi cần và không tự ý thay đổi cấu hình Railway.
 9. **Không chỉnh sửa source trực tiếp trên Railway.**
 10. **Nếu sử dụng OpenAI Codex Cloud:**
     - Không tự ý merge Pull Request trên GitHub.
     - Không tự ý push vào branch triển khai (`demo-v0.1` hoặc `main`).
     - Phải đưa thay đổi về local để review, kiểm tra TypeScript và test trước khi hợp nhất vào branch chính.
 11. **Không để tồn tại phiên bản source đã phát hành trên GitHub mà người dùng không có khả năng truy cập và quản lý trên local.**
-12. **Không chuyển branch triển khai sang `main`** (hoặc merge `demo-v0.1` vào `main`) khi chưa có sự phê duyệt của người dùng.
+12. **Nhánh phát triển & phát hành chính thức (`main`):** Từ mốc **23/12/2026**, nhánh local `main` đã được fast-forward lên `demo-v0.1` (`361858b`, gồm toàn bộ tính năng bản chạy trên `theliems.blog` + nền tảng Local-First + bản vá Stranger Chat Phase 3A) để thống nhất làm nhánh triển khai chính thức về sau. Không tự ý `git push` lên GitHub hoặc xóa nhánh `demo-v0.1` khi chưa có phê duyệt của chủ dự án. Website local duy nhất là `http://localhost:3000` (kết nối duy nhất MySQL local `127.0.0.1:3306 / personal_site`, dùng HMAC/session secrets riêng cho local).
 
 ## 1. Đọc ngữ cảnh trước khi làm
 
