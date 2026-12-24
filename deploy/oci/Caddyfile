@@ -1,0 +1,33 @@
+{
+  email {$ACME_EMAIL}
+}
+
+www.{$SITE_DOMAIN} {
+  redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+{$SITE_DOMAIN} {
+  encode zstd gzip
+
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    -Server
+  }
+
+  # Reverse proxy to Next.js production container.
+  # flush_interval -1 disables response buffering so Messenger SSE,
+  # Stranger Chat SSE, and AI streaming deliver chunks immediately.
+  # X-Real-IP is explicitly overwritten from the verified socket remote_host.
+  reverse_proxy web:3000 {
+    flush_interval -1
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-Proto {scheme}
+    transport http {
+      read_timeout 0
+      write_timeout 0
+      dial_timeout 10s
+    }
+  }
+}

@@ -1,0 +1,82 @@
+name: Verify and Deploy to Oracle Cloud (ARM64)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-oci-main
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: TypeScript & Security Regression Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: node node_modules/typescript/bin/tsc --noEmit --incremental false --pretty false
+
+      - name: Run security and core unit tests
+        run: >
+          node --test
+          tests/security-remediation-p1.test.cjs
+          tests/stranger-chat-security.test.cjs
+          tests/ai-assistant.test.cjs
+          tests/ai-v06-knowledge.test.cjs
+          tests/auth-stage1.test.cjs
+          tests/auth-persistence.test.cjs
+          tests/auth-session-security.test.cjs
+          tests/staging-security.test.cjs
+          tests/runtime-isolation.test.cjs
+          tests/stranger-moderation.test.cjs
+
+  deploy:
+    name: Deploy to Oracle Cloud Always Free VM
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check OCI deploy secrets
+        id: check
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
+        run: |
+          if [ -z "$OCI_HOST" ] || [ -z "$OCI_USER" ] || [ -z "$OCI_SSH_KEY" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "OCI deploy secrets are not configured yet. Skipping deployment cleanly."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy over SSH
+        if: steps.check.outputs.configured == 'true'
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
+          OCI_SSH_PORT: ${{ secrets.OCI_SSH_PORT || '22' }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$OCI_SSH_KEY" > ~/.ssh/oci_deploy_key
+          chmod 600 ~/.ssh/oci_deploy_key
+          ssh-keyscan -p "$OCI_SSH_PORT" -H "$OCI_HOST" >> ~/.ssh/known_hosts
+          ssh -i ~/.ssh/oci_deploy_key -p "$OCI_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "${OCI_USER}@${OCI_HOST}" \
+            "bash /opt/theliems/app/deploy/oci/scripts/deploy.sh"
+          rm -f ~/.ssh/oci_deploy_key
